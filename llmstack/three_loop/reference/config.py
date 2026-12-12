@@ -84,9 +84,10 @@ def _merge(base: dict, over: dict, where: str = "") -> dict:
     for k, v in over.items():
         if k.startswith("_"):  # comments such as "_note" are allowed and ignored
             continue
-        if k not in base:
+        # Optional and absent by default, so configurations (and their digests) that never set it are unchanged.
+        if k not in base and not (where == "agent." and k in ("embed_spec", "workspace_map")):
             raise ValueError(f"unknown configuration key: {where}{k}")
-        if isinstance(base[k], dict) and isinstance(v, dict):
+        if k in base and isinstance(base[k], dict) and isinstance(v, dict):
             out[k] = _merge(base[k], v, f"{where}{k}.")
         else:
             out[k] = v

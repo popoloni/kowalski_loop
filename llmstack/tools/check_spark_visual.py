@@ -148,6 +148,26 @@ def make_payload(model_id, data, stage):
                 {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,' + base64.b64encode(data).decode('ascii')}}]}]}
 
 
+_TRUE_WORDS = frozenset(('true', 'yes', '1'))
+_FALSE_WORDS = frozenset(('false', 'no', '0'))
+
+
+def _as_boolean(value):
+    """Map the common non-Boolean spellings of a verdict to a Boolean; anything else is returned unchanged
+    (and then refused by the schema check). null counts as false, so a missing judgement fails the check."""
+    if value is None:
+        return False
+    if type(value) is int and value in (0, 1):
+        return value == 1
+    if type(value) is str:
+        word = value.strip().lower()
+        if word in _TRUE_WORDS:
+            return True
+        if word in _FALSE_WORDS:
+            return False
+    return value
+
+
 def parse_verdict(content, stage):
     if not isinstance(content, str) or not content or len(content) > 16384:
         raise LocalError('Visual response has no bounded JSON verdict.')
@@ -160,6 +180,8 @@ def parse_verdict(content, stage):
             or not isinstance(result['checks'], dict) or set(result['checks']) != set(CHECKS)):
         raise LocalError('Visual verdict schema or stage is invalid.')
     for check in result['checks'].values():
+        if isinstance(check, dict) and 'passed' in check:
+            check['passed'] = _as_boolean(check['passed'])
         if (not isinstance(check, dict) or set(check) != {'passed', 'evidence'}
                 or type(check['passed']) is not bool or not isinstance(check['evidence'], str)
                 or not 8 <= len(check['evidence'].strip()) <= 1200):
@@ -168,6 +190,7 @@ def parse_verdict(content, stage):
 
 
 QWEN4_VISUAL_PROFILE = 'qwen4-installed-no-speculation-v1'
+QWEN4_CURRENT_PROFILE = 'qwen4-installed-current-v1'
 QWEN4_MODEL_ID = 'mlx-community--Qwen4-35B-A3B-4bit'
 
 
@@ -183,6 +206,21 @@ def _acceleration_evidence(client, row, raw, digest):
         return {'configured': True, 'draft_path': draft, 'verify_mode': raw.get('dflash_verify_mode'),
                 'runtime_activation_proven': False,
                 'proof_scope': 'Configuration only; native drafter attachment and per-request speculative logs are separate evidence.'}
+    if isinstance(profile, dict) and profile.get('revision') == QWEN4_CURRENT_PROFILE:
+        # Accept the installed Qwen4 configuration as found (DFlash, KV bits, ...). Its exact values are
+        # recorded as evidence; the batch's own frozen native settings guard detects any change during the run.
+        if (set(profile) != {'revision', 'model_id'} or profile['model_id'] != QWEN4_MODEL_ID
+                or client.api_model != QWEN4_MODEL_ID or row.get('config_model_type') != 'qwen4_moe'):
+            raise LocalError('Unsupported explicit visual model policy.', 503)
+        observed = {key: raw.get(key) for key in ('dflash_enabled', 'dflash_draft_model', 'dflash_verify_mode',
+                    'dflash_draft_quant_enabled', 'dflash_draft_quant_weight_bits', 'mtp_enabled',
+                    'vlm_mtp_enabled', 'qwen4_ple_ssd_offload', 'turboquant_kv_enabled', 'turboquant_kv_bits')}
+        return {'configured': raw.get('dflash_enabled') is True, 'supported': True,
+                'draft_path': raw.get('dflash_draft_model'), 'verify_mode': raw.get('dflash_verify_mode'),
+                'runtime_activation_proven': False, 'profile': dict(profile),
+                'observed_settings': observed, 'settings_sha256': digest,
+                'proof_scope': 'Installed Qwen4 settings recorded as found; not compared with a fixed policy. '
+                               'Image recognition is checked independently.'}
     expected_keys = {'revision', 'model_id', 'settings_sha256'}
     if (not isinstance(profile, dict) or set(profile) != expected_keys
             or profile.get('revision') != QWEN4_VISUAL_PROFILE
@@ -334,6 +372,10 @@ def check(model_config: Path, screenshot: Path, stage: str, *, label=None, clien
             raise LocalError('Visual native response is incomplete, refused, or contains unexpected tool/reasoning output.', 502)
         verdict = parse_verdict(message.get('content'), stage)
         report['verdict'] = verdict
+        converted = {key: value['passed'] for key, value in _strict_json(message['content'])['checks'].items()
+                     if type(value['passed']) is not bool}
+        if converted:
+            report['converted_boolean_checks'] = converted
         report['observed_descriptions'] = {key: verdict['checks'][key]['evidence'] for key in CHECKS}
         report['passed'] = verdict['conclusive'] and all(verdict['checks'][key]['passed'] for key in CHECKS)
         if report['passed']:

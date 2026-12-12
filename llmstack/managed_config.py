@@ -181,7 +181,7 @@ def normalize(raw, path):
     profile = s.get("context_profile", "legacy")
     if profile not in ("legacy", "local-16g", "local-64g"):
         raise LocalError("Unknown session.context_profile.")
-    contexts = (4096, 8192, 16384, 32768, 49152) if profile == "local-64g" else (4096, 8192)
+    contexts = (4096, 8192, 16384, 32768, 49152, 65536) if profile == "local-64g" else (4096, 8192)
     if type(s.get("context_tokens")) is not int or s["context_tokens"] not in contexts:
         raise LocalError("Context size is not allowed by the explicit context profile.")
     integer(s.get("output_tokens"), "session.output_tokens", 64, 16384 if profile == "local-64g" else 2048)

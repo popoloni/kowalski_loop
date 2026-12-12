@@ -21,7 +21,7 @@ PROFILES = {
                "context": 8192, "output": 2048, "compaction": "disabled"},
     "local-16g": {"contexts": (4096, 8192), "max_output": 2048,
                   "context": 8192, "output": 2048, "compaction": "auto"},
-    "local-64g": {"contexts": (4096, 8192, 16384, 32768, 49152), "max_output": 16384,
+    "local-64g": {"contexts": (4096, 8192, 16384, 32768, 49152, 65536), "max_output": 16384,
                   "context": 32768, "output": 4096, "compaction": "auto"},
 }
 

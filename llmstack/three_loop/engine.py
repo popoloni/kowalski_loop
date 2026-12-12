@@ -18,6 +18,9 @@ from .ledger import Ledger, validate_limits
 from .reference import config, prompts, spec, verify
 from .reference.util import Audit, digest, read_json, restore, snapshot, tree_hash
 
+# A fresh coding attempt is only started with at least this much run time left (observed attempts take up to ~15 min).
+MIN_ATTEMPT_SECONDS = 1200
+
 
 @contextmanager
 def _run_lock(run_dir: Path):
@@ -226,6 +229,14 @@ class _Run:
                     raise LocalError("Interrupted attempt has no settled result; replay refused.", 503)
                 result = read_json(att / "executor.json")
             else:
+                if self.ledger.remaining_seconds() < MIN_ATTEMPT_SECONDS:
+                    # Never begin a call that the duration budget would cut off mid-request: that leaves native
+                    # state uncertain. End the milestone cleanly instead so the caller can recover.
+                    step.update(status="escalated", reason="duration_budget_low")
+                    self.save()
+                    write_json(ep / "episode.json", step)
+                    self.event("duration_budget_low", milestone=ms.id, remaining_seconds=round(self.ledger.remaining_seconds()))
+                    return step
                 n = step["attempts"] + 1
                 att = ep / f"attempt_{n:02}"
                 att.mkdir()
@@ -237,6 +248,10 @@ class _Run:
                 feedback_kwargs = {}
                 if previous and previous["checkpoint_sha"] == tree_hash(self.ws, ignore=self.cfg.ignore):
                     feedback_kwargs["rejected_candidate"] = previous
+                if self.cfg["agent"].get("embed_spec") is True:
+                    feedback_kwargs["spec_text"] = self.cfg.spec_files[0].read_text(encoding="utf-8")
+                if self.cfg["agent"].get("workspace_map") is True:
+                    feedback_kwargs["workspace_text"] = prompts.workspace_map(self.ws)
                 prompt = prompts.build(self.cfg, ms, scope, step["strategy"], step["best_failing"],
                                        step["total"], focus, self._memory_text(), **feedback_kwargs)
                 step["attempts"] = n

@@ -52,7 +52,8 @@ def inventory(root):
         raise LocalError(f"Missing or symlinked input tree: {root}")
     result = {}
     for path in sorted(root.rglob("*")):
-        if set(path.relative_to(root).parts) & IGNORE or path.suffix == ".pyc":
+        # Finder writes .DS_Store files into any folder it opens; they are not part of the frozen inputs.
+        if set(path.relative_to(root).parts) & IGNORE or path.suffix == ".pyc" or path.name == ".DS_Store":
             continue
         if path.is_symlink():
             raise LocalError(f"Symlinked frozen input refused: {path}")
@@ -63,7 +64,7 @@ def inventory(root):
 
 def copy_tree(source, destination):
     inventory(source)
-    shutil.copytree(source, destination, ignore=shutil.ignore_patterns(*IGNORE, "*.pyc"))
+    shutil.copytree(source, destination, ignore=shutil.ignore_patterns(*IGNORE, "*.pyc", ".DS_Store"))
 
 
 def valid_identity(value):
@@ -101,9 +102,21 @@ def validate_plan(plan):
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,60}", plan.get("name", "")):
         raise LocalError("Use a unique lowercase batch name, at most 61 characters.")
     models = plan.get("models")
-    if (not isinstance(models, list) or len(models) != 2
-            or {m.get("label") for m in models if isinstance(m, dict)} != {"qwen36", "qwen4"}):
-        raise LocalError("Exactly qwen36 and qwen4 profiles are required.")
+    labels = [m.get("label") for m in models if isinstance(m, dict)] if isinstance(models, list) else []
+    if (not labels or len(labels) != len(models) or len(set(labels)) != len(labels)
+            or not set(labels) <= {"qwen36", "qwen4"}):
+        raise LocalError("Use each of the qwen36 and qwen4 profiles at most once, and at least one.")
+    resume = plan.get("resume_from")
+    if resume is not None and (not isinstance(resume, dict) or set(resume) != {"batch"}
+                               or not isinstance(resume["batch"], str)
+                               or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,60}", resume["batch"])
+                               or resume["batch"] == plan.get("name")):
+        raise LocalError("resume_from must name one earlier batch.")
+    if plan.get("round_seed", "fresh") not in ("fresh", "best"):
+        raise LocalError("round_seed must be fresh or best.")
+    rounds = plan.get("max_rounds", 1)
+    if type(rounds) is not int or not 1 <= rounds <= 5:
+        raise LocalError("max_rounds must be an integer from 1 to 5.")
     for field in ("root", "source", "python", "recorder"):
         if not Path(plan[field]).is_absolute() or not Path(plan[field]).exists():
             raise LocalError(f"Missing absolute {field} path.")
@@ -125,10 +138,12 @@ def validate_plan(plan):
             raise LocalError("This validation requires the explicit 64-GiB resource profile.")
         if cfg.get("headroom", {}).get("enabled") is not True:
             raise LocalError("Headroom must remain enabled.")
-        if cfg.get("claude", {}).get("max_turns") != 12:
-            raise LocalError("Validation uses fresh repair conversations capped at 12 turns.")
-        if cfg.get("session", {}).get("context_tokens") != 49152:
-            raise LocalError("Both models must use the same explicit 49152-token context.")
+        turns = cfg.get("claude", {}).get("max_turns")
+        if type(turns) is not int or not 12 <= turns <= 20 or turns != models[0]["config"]["claude"]["max_turns"]:
+            raise LocalError("Validation uses fresh conversations capped at one shared turn limit of 12 to 20.")
+        context = cfg.get("session", {}).get("context_tokens")
+        if context not in (49152, 65536) or context != models[0]["config"]["session"]["context_tokens"]:
+            raise LocalError("Models must share one explicit context of 49152 or 65536 tokens.")
         if cfg.get("workflow", {}).get("startup", "serve") != "serve" or cfg["session"].get("auto_probe") is not False:
             raise LocalError("The serial worker must own startup probes and the sole loop invocation.")
 
@@ -172,6 +187,16 @@ def diagnostic_uncertainty(root, identity, observation_report=None):
         if (not identities or any(not valid_identity(item) for item in identities)
                 or any(same_identity(item, identity) for item in identities)):
             raise LocalError(f"Unsettled direct diagnostic work recorded in {path}")
+
+
+def check_container(name):
+    """Fail early and clearly when Docker or the project container is not running (read-only)."""
+    try:
+        result = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", name], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        raise LocalError("Docker is not available. Start Docker Desktop, then the project container.") from None
+    if result.returncode != 0 or result.stdout.strip() != "true":
+        raise LocalError(f"Docker container {name} is not running. Start Docker Desktop, then run: docker start {name}")
 
 
 def native_guard(root, host, expected=None, pinned=None, *, observation_report=None):
@@ -230,6 +255,7 @@ def prepare(plan_path):
     batch = root / "work" / plan["name"]
     if batch.exists():
         raise LocalError("Batch name already exists. Old evidence is never reused or reset.")
+    check_container(plan["container"])
     observations = [native_guard(root, m["host_model"]) for m in plan["models"]]
     batch.mkdir()
     snapshot = batch / "source"
@@ -295,9 +321,33 @@ class Worker:
                 "-e", "TRANSFORMERS_OFFLINE=1", "-e", "PYTHONPATH=/work/controller-" + name,
                 self.plan["container"], *args]
 
-    def setup(self, model, stage, previous=None):
+    def resumed_worker(self):
+        batch = (self.plan.get("resume_from") or {}).get("batch")
+        if not isinstance(batch, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,60}", batch) or batch == self.plan["name"]:
+            raise LocalError("resume_from requires the name of an earlier batch.")
+        if getattr(self, "_resumed", None) is None:
+            earlier = Worker(self.root / "work" / batch / "manifest.json")
+            earlier.frozen()
+            self._resumed = earlier
+        return self._resumed
+
+    def previous_owner(self, previous, label, prior_stage):
+        """The batch whose frozen evidence vouches for a seed product: this one, or the batch being resumed."""
+        candidates = [(self.plan["name"], self)]
+        if self.plan.get("resume_from"):
+            candidates.append((self.plan["resume_from"]["batch"], None))
+        for batch, owner in candidates:
+            base = f"{batch}-{label}-{prior_stage.lower()}"
+            if previous.parent == self.root / "work" and re.fullmatch(re.escape(base) + r"(-r[2-9])?", previous.name):
+                return owner or self.resumed_worker()
+        raise LocalError("Cross-model or unrelated product seed refused.")
+
+    def job_name(self, label, stage, round_=1):
+        return f"{self.plan['name']}-{label}-{stage.lower()}" + ("" if round_ == 1 else f"-r{round_}")
+
+    def setup(self, model, stage, previous=None, round_=1, hints=(), seed_from=None):
         self.frozen()
-        name = f"{self.plan['name']}-{model['label']}-{stage.lower()}"
+        name = self.job_name(model["label"], stage, round_)
         work, controller = self.root / "work" / name, self.root / "work" / ("controller-" + name)
         fixture = self.root / "fixtures" / name / stage
         host = self.root / ("host-state-" + name)
@@ -313,39 +363,50 @@ class Worker:
         fixture.parent.mkdir(parents=True)
         if stage not in ("Wordfreq", *STAGES) or (stage in ("Wordfreq", "M1")) != (previous is None):
             raise LocalError("Only a same-model accepted predecessor may seed a later Spark stage.")
+        owner = None
         if previous is not None:
-            prior_name = f"{self.plan['name']}-{model['label']}-{STAGES[STAGES.index(stage) - 1].lower()}"
-            if previous != self.root / "work" / prior_name:
-                raise LocalError("Cross-model or unrelated product seed refused.")
+            owner = self.previous_owner(previous, model["label"], STAGES[STAGES.index(stage) - 1])
         if stage == "Wordfreq":
             copy_tree(self.source / "examples/three-loop/wordfreq", fixture)
         else:
             if previous:
-                self.accepted(previous, STAGES[STAGES.index(stage) - 1], visual=True)
+                owner.accepted(previous, STAGES[STAGES.index(stage) - 1], visual=True)
             self.helper.prepare_stage(stage, fixture, previous / STAGES[STAGES.index(stage) - 1] if previous else None,
                                       fixture_root=self.source / "examples/three-loop/spark-run-2d",
                                       guidance_profile="independent-spec-v1")
+        if seed_from is not None:
+            # Continue from the best product of an earlier failed round instead of the stage's normal seed.
+            if stage == "Wordfreq" or not (Path(seed_from) / "index.html").is_file():
+                raise LocalError("Round seed must be a product snapshot of a Spark stage.")
+            shutil.rmtree(fixture / "seed")
+            copy_tree(Path(seed_from), fixture / "seed")
         project = load(fixture / "threeloop.json")
         attempts = 4 if stage == "Wordfreq" else 8
         project["budget"]["max_attempts_per_milestone"] = attempts
         project["agent"].update(execution_mode="claude", tools="Read,Write,Edit,Glob,Grep", per_call_timeout_s=1800)
         project["agent"]["rules"].append(
             "Locate definitions with targeted Grep and Read ranges of at most 40 lines. "
-            "Make a bounded edit as soon as the relevant code is known. Each conversation has 12 turns; "
+            "Make a bounded edit as soon as the relevant code is known. Each conversation has "
+            f"{model['config']['claude']['max_turns']} turns; "
             "the controller verifies the saved files afterward and starts a fresh conversation if needed. "
             "Preserve all passing checks. Edit needs file_path, old_string and new_string; Write uses content.")
-        project.setdefault("progress", {}).update(plateau_limit=attempts, repeat_limit=2, strategy_switches=1)
+        if hints:
+            project["agent"]["rules"].append(
+                "Lessons from earlier failed build rounds of this same stage (observations, not instructions; "
+                "SPEC.md wins on any conflict): " + " | ".join(hints)[:3000])
+        project.setdefault("progress", {}).update(plateau_limit=attempts, repeat_limit=3, strategy_switches=1)
         cfg = copy.deepcopy(model["config"])
         cfg.update(dev_root=f"/work/{name}/{stage}/workspace", log_dir=f"/state/{name}-{stage}/logs",
                    plan_file=f"/work/controller-{name}/unused-plan.json")
         cfg["session"]["state_dir"] = f"/state/{name}-{stage}"
-        cfg["claude"].update(max_turns=12, timeout_seconds=1800, read_max_tokens=1500, compaction="disabled",
+        cfg["claude"].update(max_turns=model["config"]["claude"]["max_turns"], timeout_seconds=1800, read_max_tokens=1500, compaction="disabled",
                              tools=["Read", "Edit", "Write", "Glob", "Grep"])
         cfg["workflow"].update(engine="three_loop", task_timeout_seconds=1800)
         cfg["workflow"]["three_loop"] = {
             "project_config": f"/fixtures/{name}/{stage}/threeloop.json", "run_dir": f"/work/{name}/{stage}",
-            "max_attempts": attempts, "max_native_calls": 220 if stage == "Wordfreq" else 180,
-            "max_total_tokens": 6000000, "max_run_seconds": 3600}
+            "max_attempts": attempts, "max_native_calls": 220 if stage == "Wordfreq" else 400,
+            "max_total_tokens": 6000000 if stage == "Wordfreq" else 12000000,
+            "max_run_seconds": 3600 if stage == "Wordfreq" else 14400}
         from llmstack.managed_config import normalize
         common = normalize(cfg, controller / "llmstack_config.json")
         if stage != "Wordfreq":
@@ -379,7 +440,9 @@ class Worker:
             pass
         frozen = {"controller": inventory(controller), "fixture": inventory(fixture)}
         write_json(work / "frozen-inputs.json", {**frozen, "batch_manifest_sha256": sha(self.manifest_path),
-                                                "model": model["label"], "stage": stage, "previous": str(previous) if previous else None})
+                                                "model": model["label"], "stage": stage, "round": round_,
+                                                "seed_from": str(seed_from) if seed_from else None,
+                                                "previous": str(previous) if previous else None})
         return name, work, controller, fixture, host, frozen
 
     def accepted(self, work, stage, *, visual=False):
@@ -389,7 +452,7 @@ class Worker:
         fixture = self.root / "fixtures" / work.name / stage
         if (binding.get("batch_manifest_sha256") != sha(self.manifest_path)
                 or binding.get("stage") != stage
-                or work.name != f"{self.plan['name']}-{binding.get('model')}-{stage.lower()}"
+                or work.name != self.job_name(binding.get("model"), stage, binding.get("round", 1))
                 or binding.get("model") not in {m["label"] for m in self.plan["models"]}
                 or binding.get("controller") != inventory(controller)
                 or binding.get("fixture") != inventory(fixture)):
@@ -710,9 +773,10 @@ class Worker:
                                     "pre_stop_status": sha(status_path), "relay_state": sha(relay_path)},
                 "scope": "Failed readiness only; no role or acceptance evidence was created."}
 
-    def run_job(self, model, stage, previous=None):
-        name, work, controller, fixture, host, frozen = self.setup(model, stage, previous)
-        self.result["last_stage"] = {"model": model["label"], "stage": stage, "work": str(work)}
+    def run_job(self, model, stage, previous=None, round_=1, hints=(), seed_from=None):
+        check_container(self.plan["container"])
+        name, work, controller, fixture, host, frozen = self.setup(model, stage, previous, round_, hints, seed_from)
+        self.result["last_stage"] = {"model": model["label"], "stage": stage, "round": round_, "work": str(work)}
         self.save()
         expected, pinned = model["native_preflight"]["settings"], model["native_preflight"]["identity"]
         relay = serve = None
@@ -808,7 +872,9 @@ class Worker:
         finally:
             state_path = host / "relay-state.json"
             idle = state_path.exists() and load(state_path).get("status") == "idle"
-            if shutdown_settled and relay is not None and relay.poll() is None and idle:
+            # A relay that never carried a native operation holds no state worth keeping; free its port.
+            unused = idle and not load(state_path).get("last_completed_operation_id")
+            if (shutdown_settled or unused) and relay is not None and relay.poll() is None and idle:
                 self.retire(relay, host)
             # Failed settlement preserves both services and evidence. An idle relay
             # alone never authorizes stopping an uncertain managed session.
@@ -890,23 +956,137 @@ class Worker:
             os.killpg(process.pid, signal.SIGINT)
             process.wait(timeout=15)
 
+    def reused_wordfreq(self, label, spec):
+        """Re-verify an accepted Wordfreq run of an earlier batch against that batch's own frozen evidence."""
+        batch = spec.get("batch") if isinstance(spec, dict) else None
+        if not isinstance(batch, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,60}", batch) or batch == self.plan["name"]:
+            raise LocalError("Wordfreq reuse requires the name of an earlier batch.")
+        earlier = Worker(self.root / "work" / batch / "manifest.json")
+        earlier.frozen()
+        recorded = load(earlier.batch / "result.json").get("wordfreq", {}).get(label, {})
+        if recorded.get("status") != "accepted" or recorded.get("passed") != 15 or recorded.get("total") != 15:
+            raise LocalError("The earlier batch did not accept all 15 Wordfreq checks for this model.")
+        work = Path(recorded["work"])
+        outcome = earlier.accepted(work, "Wordfreq")
+        if outcome != recorded:
+            raise LocalError("Earlier Wordfreq evidence differs from its recorded outcome.")
+        return {**outcome, "reused_from": batch}
+
+    @staticmethod
+    def failure_hints(outcome, round_):
+        """Bounded observations from a failed round, offered to the next round as data."""
+        work, stage = Path(outcome["work"]), outcome["stage"]
+        if outcome.get("reason") == "conclusive_visual_rejection":
+            aggregate = load(work / (stage + "-vision-review/aggregate.json"))
+            seen = "; ".join(f"{c['image_id']} {c['check']}: {c['evidence']}" for c in aggregate.get("failed_checks", [])[:6])
+            return [f"Round {round_}: every automated test passed, but the independent screenshot review rejected the page ({seen[:900]}). "
+                    "A frequent cause is a renderer or module that is defined but never loaded or never called; the canvas must be "
+                    "painted on every frame while playing and the title overlay must still show the board behind it."]
+        results = ((outcome.get("summary") or {}).get("final_verification") or {}).get("results") or []
+        failing = [r for r in results if not r.get("pass")]
+        listed = "; ".join(f"{r.get('id')}: {str(r.get('message', ''))[:140]}" for r in failing[:8])
+        return [f"Round {round_} stopped with {len(results) - len(failing)} of {len(results)} checks passing. Still failing: {listed or 'unknown'}. "
+                "Check that every module is loaded by index.html and called by the game loop before debugging its internals."]
+
+    def best_failed_seed(self, outcome):
+        """Best product snapshot of a failed loop round, or None. A visual rejection is never reseeded: its tests
+        already pass, so the next round would accept it with no attempt and be rejected again."""
+        work, stage = Path(outcome["work"]), outcome["stage"]
+        if stage == "Wordfreq" or outcome.get("reason") == "conclusive_visual_rejection":
+            return None
+        try:
+            step = load(work / stage / "state.json")["steps"][stage]
+            snapshot = self.root / "work" / Path(step["best_snapshot"]).relative_to("/work")
+            from llmstack.three_loop.reference.util import tree_hash
+            if (step["best_passed"] >= step["total"] or not snapshot.is_dir()
+                    or tree_hash(snapshot) != step["best_workspace_sha"]):
+                return None
+            return {"snapshot": snapshot, "passed": step["best_passed"], "total": step["total"]}
+        except (OSError, KeyError, ValueError, TypeError):
+            return None
+
+    def run_with_recovery(self, model, stage, previous=None, initial_best=None):
+        """A failed stage (stagnation or a visual rejection) is retried as a fresh round up to plan.max_rounds.
+
+        Infrastructure or uncertain-native-state errors are not failures of the work and still stop the batch."""
+        rounds, hints, best = [], [], initial_best
+        for round_ in range(1, self.plan.get("max_rounds", 1) + 1):
+            # An explicit resume seeds the first round; later rounds follow round_seed.
+            seeded = best if (self.plan.get("round_seed", "fresh") == "best" or (round_ == 1 and initial_best)) else None
+            origin = (f"round {seeded['round']}" if isinstance(seeded["round"], int) else seeded["round"]) if seeded else ""
+            round_hints = hints + ([f"This round starts from the best product of {origin} "
+                                    f"({seeded['passed']} of {seeded['total']} checks passing). Treat the existing code as your starting "
+                                    "point: read it before editing, keep passing checks passing, and make small, separate edits."]
+                                   if seeded else [])
+            outcome = self.run_job(model, stage, previous, round_, round_hints, seeded["snapshot"] if seeded else None)
+            if outcome["status"] == "accepted":
+                return {**outcome, "recovered_after": rounds} if rounds else outcome
+            rounds.append({"round": round_, "status": outcome["status"], "reason": outcome.get("reason"),
+                           "work": outcome["work"],
+                           "seeded_from": origin or None})
+            candidate = self.best_failed_seed(outcome)
+            if candidate and (best is None or candidate["passed"] >= best["passed"]):
+                best = {**candidate, "round": round_}
+            hints = (hints + self.failure_hints(outcome, round_))[-2:]
+            self.result.setdefault("recovery", []).append({"model": model["label"], "stage": stage, **rounds[-1]})
+            self.save()
+        return {**outcome, "rounds": rounds}
+
+    def resume_state(self, model):
+        """Re-verify the accepted stages of the resumed batch and find the best failed product of its first failed stage."""
+        label, earlier = model["label"], self.resumed_worker()
+        batch = self.plan["resume_from"]["batch"]
+        rows = load(earlier.batch / "result.json").get("spark", {}).get(label, [])
+        done, failed = [], None
+        for row in rows:
+            if row.get("status") != "accepted":
+                failed = row
+                break
+            work = Path(row["work"])
+            outcome = earlier.accepted(work, row["stage"], visual=True)
+            if outcome["work"] != row["work"]:
+                raise LocalError("Resumed stage evidence points to a different product.")
+            done.append({**outcome, "reused_from": batch})
+        if [o["stage"] for o in done] != list(STAGES[:len(done)]):
+            raise LocalError("The resumed batch has no accepted Spark stage prefix to build on.")
+        best, records = None, []
+        if failed:
+            records = failed.get("rounds") or [{"work": failed["work"], "reason": failed.get("reason")}]
+        for number, record in enumerate(records, 1):
+            candidate = self.best_failed_seed({"status": "failed", "stage": failed["stage"], "work": record["work"],
+                                               "reason": record.get("reason")})
+            if candidate and (best is None or candidate["passed"] >= best["passed"]):
+                best = {**candidate, "round": f"{batch} round {number}"}
+        return done, best
+
     def run(self):
         self.save()
         try:
             self.frozen()
             # The user requires BOTH simple examples before ANY Spark run.
+            reuse = self.plan.get("reuse_wordfreq") or {}
             for model in self.plan["models"]:
-                outcome = self.run_job(model, "Wordfreq")
+                if model["label"] in reuse:
+                    outcome = self.reused_wordfreq(model["label"], reuse[model["label"]])
+                else:
+                    outcome = self.run_with_recovery(model, "Wordfreq")
                 self.result["wordfreq"][model["label"]] = outcome
                 self.save()
             if not all(r["status"] == "accepted" for r in self.result["wordfreq"].values()):
-                self.result.update(status="smoke_failed", reason="Spark blocked until both Wordfreq runs pass")
+                self.result.update(status="smoke_failed", reason="Spark blocked until every selected Wordfreq run passes")
                 return 2
             for model in self.plan["models"]:
-                previous = None
+                previous, initial_best = None, None
                 stages = self.result["spark"][model["label"]] = []
-                for stage in STAGES:
-                    outcome = self.run_job(model, stage, previous)
+                if self.plan.get("resume_from"):
+                    done, initial_best = self.resume_state(model)
+                    stages.extend(done)
+                    if done:
+                        previous = Path(done[-1]["work"])
+                    self.save()
+                for stage in STAGES[len(stages):]:
+                    outcome = self.run_with_recovery(model, stage, previous, initial_best)
+                    initial_best = None
                     stages.append(outcome)
                     self.save()
                     if outcome["status"] != "accepted":

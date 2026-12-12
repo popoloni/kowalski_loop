@@ -23,6 +23,14 @@ class ToolContractError(LocalError):
         self.details = details
 
 
+class EmptyCompletionError(LocalError):
+    """A completed native response that carried neither text nor a tool call.
+
+    The generation finished (finish reason and usage are recorded), nothing was
+    executed and the native state is known, so this is not an uncertain inference.
+    """
+
+
 class NativeCapabilityError(LocalError):
     """A deterministic unsupported request feature; never a backend outage."""
     def __init__(self, message: str, capability: str, *, native_index=None):
@@ -239,8 +247,17 @@ def _thinking_signature(text):
     return 'kowalski-local-v1:' + hashlib.sha256(text.encode('utf-8')).hexdigest()
 
 
+REASONING_HISTORY_MODES = ('latest', 'all')
+
+
 def anthropic_to_openai(request: dict, *, alias: str, api_model: str,
-                        reasoning_enabled=False, thinking_budget_tokens=0) -> dict:
+                        reasoning_enabled=False, thinking_budget_tokens=0,
+                        reasoning_history='latest') -> dict:
+    """Convert an Anthropic request. Every thinking block is still validated against its local signature,
+    but with reasoning_history='latest' only the most recent assistant turn's reasoning is forwarded to the
+    native model; older turns' reasoning is not resent, which keeps long tool loops inside the context window."""
+    if reasoning_history not in REASONING_HISTORY_MODES:
+        raise LocalError('reasoning_history must be latest or all.')
     if request.get('model') != alias:
         raise LocalError(f'This session serves only {alias}; no alias/model fallback.', 404)
     thinking = request.get('thinking')
@@ -272,6 +289,7 @@ def anthropic_to_openai(request: dict, *, alias: str, api_model: str,
     if not isinstance(source, list) or not source:
         raise LocalError('messages must be a nonempty list.')
     pending = set()
+    latest_assistant = max((i for i, m in enumerate(source) if isinstance(m, dict) and m.get('role') == 'assistant'), default=-1)
     for index, item in enumerate(source):
         if not isinstance(item, dict):
             raise LocalError(f'Invalid Anthropic message at messages[{index}]: expected an object.')
@@ -318,7 +336,7 @@ def anthropic_to_openai(request: dict, *, alias: str, api_model: str,
             msg = {'role': 'assistant', 'content': '\n'.join(text) or None}
             if calls:
                 msg['tool_calls'] = calls
-            if thoughts:
+            if thoughts and (reasoning_history == 'all' or index == latest_assistant):
                 msg['reasoning_content'] = thoughts[0]
             messages.append(msg)
         else:
@@ -459,7 +477,7 @@ def openai_to_anthropic(response: dict, *, alias: str, allowed_tools: set[str], 
         stop = 'tool_use'
     elif not calls and reason == 'stop':
         if not text:
-            raise LocalError('Completed reasoning without a final answer or tool call.', 502)
+            raise EmptyCompletionError('Completed reasoning without a final answer or tool call.', 502)
         stop = 'end_turn'
     else:
         raise LocalError('Unsupported or incomplete backend finish_reason: ' + str(reason), 502)

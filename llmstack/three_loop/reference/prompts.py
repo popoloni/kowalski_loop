@@ -1,6 +1,9 @@
 """The words the agents read. Project specifics come from threeloop.json (context, agent.rules)."""
 from __future__ import annotations
 
+from pathlib import Path
+import re
+
 from .config import criterion_lines, validate_work_item_criteria, validate_work_items
 
 REJECTED_CANDIDATE_MAX_CHARS = 2000
@@ -148,8 +151,52 @@ def rejected_candidate_lines(candidate: dict, failing: list[dict]) -> str:
     return text
 
 
+EMBEDDED_SPEC = """Authoritative specification (the complete SPEC.md, already in context; never Read, Glob or search for it again):
+BEGIN SPEC.md
+{text}
+END SPEC.md
+"""
+
+EMBEDDED_SPEC_MAX_CHARS = 40_000
+MAP_SKIP_FILES = ("SPEC.md", "README.md", "maze.txt")
+MAP_MAX_FILES = 60
+_REFERENCE = re.compile(r"""<(?:script|link)\b[^>]*?\b(?:src|href)\s*=\s*["']([^"'#?]+)["']""", re.I)
+
+
+def workspace_map(workspace) -> str:
+    """Static facts about the files on disk: sizes, what index.html loads, and unreferenced scripts."""
+    root = Path(workspace)
+    files = sorted(p for p in root.rglob("*") if p.is_file() and not any(part.startswith(".") for part in p.relative_to(root).parts)
+                   and p.relative_to(root).as_posix() not in MAP_SKIP_FILES)[:MAP_MAX_FILES]
+    if not files:
+        return ""
+    lines = ["Workspace map (generated from the files on disk at the start of this attempt; it is not model output):"]
+    for path in files:
+        rel = path.relative_to(root).as_posix()
+        try:
+            count = path.read_text(encoding="utf-8").count("\n") + 1
+            lines.append(f"  {rel} ({count} lines)")
+        except (UnicodeDecodeError, OSError):
+            lines.append(f"  {rel} (binary or unreadable)")
+    index = root / "index.html"
+    if index.is_file():
+        loaded = []
+        for ref in _REFERENCE.findall(index.read_text(encoding="utf-8", errors="replace")):
+            ref = ref[2:] if ref.startswith("./") else ref
+            if ref not in loaded:
+                loaded.append(ref)
+        lines.append("index.html loads, in order: " + (", ".join(loaded) if loaded else "nothing"))
+        unreferenced = [p.relative_to(root).as_posix() for p in files
+                        if p.suffix in (".js", ".css") and p.relative_to(root).as_posix() not in loaded]
+        lines.append("Not loaded by index.html: " + (", ".join(unreferenced) if unreferenced else "none"))
+    else:
+        lines.append("There is no index.html yet.")
+    return "\n".join(lines) + "\n"
+
+
 def build(cfg, ms, scope: list[str], strategy: str, feedback: list[dict], total: int, focus: list[str],
-          memory: tuple[str, str] | None, *, rejected_candidate: dict | None = None) -> str:
+          memory: tuple[str, str] | None, *, rejected_candidate: dict | None = None,
+          spec_text: str | None = None, workspace_text: str | None = None) -> str:
     earlier = ", ".join(x for x in scope if x != ms.id) or "none"
     criteria = "\n".join(ms.criteria) or ms.body
     items = validate_work_items(cfg["agent"].get("work_items", []))
@@ -202,6 +249,12 @@ def build(cfg, ms, scope: list[str], strategy: str, feedback: list[dict], total:
     parts.append(RULES.format(project_rules=project_rules))
     if memory:
         parts.append(MEMORY.format(store=memory[0], text=memory[1]))
+    if workspace_text:
+        parts.append(workspace_text)
+    if spec_text is not None:
+        if len(spec_text) > EMBEDDED_SPEC_MAX_CHARS:
+            raise ValueError("Embedded specification exceeds its size limit; no truncation")
+        parts.append(EMBEDDED_SPEC.format(text=spec_text.rstrip("\n")))
     if regression is not None:
         parts.append(f"Attempt boundary: repair only {regression['id']}, preserve existing passes, "
                      "then stop. Do not start other work items before independent verification.")

@@ -15,7 +15,7 @@ from llmstack.native_metrics import response_evidence
 from llmstack.generation_policy import reasoning_policy, sampler_defaults, validate_sampling, SAMPLERS
 from .protocol import (anthropic_to_openai, openai_to_anthropic, sse_events,
                        ToolContractError, tool_selection_evidence, message_shape,
-                       NativeCapabilityError, validate_native_message_layout)
+                       NativeCapabilityError, EmptyCompletionError, validate_native_message_layout)
 
 
 class Engine:
@@ -278,6 +278,25 @@ class Engine:
 
     def generate(self, payload, *, internal_headroom=False):
         try:
+            return self._generate_once(payload, internal_headroom=internal_headroom)
+        except EmptyCompletionError as first:
+            # The first native call completed without text or a tool call (typically a reasoning-only reply cut
+            # at the thinking budget). Nothing executed and its tokens were settled, so the state is known:
+            # allow exactly one more native submission. A second empty reply is fatal, as before.
+            self.emit('empty_completion_retry', error=str(first), automatic_retries=1,
+                      scope='One resubmission after a completed empty native response; counted in the native budget.')
+            try:
+                response = self._generate_once(payload, internal_headroom=internal_headroom)
+                self.update(last_error=None)
+                return response
+            except EmptyCompletionError:
+                self.poisoned = True
+                self.tool_gate_passed = False
+                self.update(generation_state_uncertain=True, tool_gate_passed=False, phase='failed')
+                raise
+
+    def _generate_once(self, payload, *, internal_headroom=False):
+        try:
             self.assert_current()
             if self.probing and self.probe_owner != threading.get_ident() and not internal_headroom:
                 raise LocalError('Startup/tool probe owns this session; wait for it to complete.', 409)
@@ -423,7 +442,7 @@ class Engine:
                 self.update(tool_contract_blocked=True, last_tool_error={
                     'at': now(), 'session_id': self.session_id, 'model': self.alias,
                     'error': str(e), 'http_status': e.status, **e.details})
-            if submitted and e.status >= 500:
+            if submitted and e.status >= 500 and not isinstance(e, EmptyCompletionError):
                 self.poisoned = True
             self.emit('request', status='error', http_status=e.status, error=str(e), submitted=submitted, **budget_evidence, **evidence, tool_selection=tool_evidence,
                       wall_seconds=time.monotonic()-started)

@@ -196,8 +196,11 @@ def validate_stage(fixture_root, stage):
     return source, metadata
 
 
-def _rules(stage, guidance_profile="legacy"):
+def _rules(stage, guidance_profile="legacy", embedded=False):
     reading = (
+        "The complete SPEC.md is included at the end of this prompt and is already in context. Never Read, Glob or search for "
+        "SPEC.md, README.md or maze.txt; the maze and every rule are in that text. Spend your turns on the source and on edits."
+        if embedded else
         "Read the focused SPEC.md once before implementing M1. It contains the complete foundation contract; "
         "read it in non-overlapping bounded ranges if needed, then implement the foundation."
         if stage == "M1" else
@@ -229,7 +232,15 @@ def _rules(stage, guidance_profile="legacy"):
             "Use bounded file-tool reads to identify the relevant state, behavior and rendering owners; do not assume "
             "internal filenames, helper names or defects from another implementation. Reuse the current architecture "
             "and diagnose only the supplied current-run evidence. Public hooks and behavior come from SPEC.md.",
-        ]
+            "Drawing code only matters if it runs: after writing a renderer, confirm that the real-time frame loop calls it on every "
+            "frame (not only the HUD update) and that it paints the maze, Spark and drones while playing and behind the title overlay.",
+        ] + ([] if stage == "M1" else [
+            "Integration check: new or changed code only takes effect once index.html loads it with a classic script tag "
+            "(before any script that uses it) and the existing game loop or step function actually calls it. The workspace "
+            "map in this prompt lists what index.html loads and which scripts it does not load. If a checked value never "
+            "changes (speed 0, a fixed position, a score that stays 0), first confirm that the code producing it is loaded "
+            "and called before editing its internals.",
+        ])
     if stage == "M2":
         rules.append(
             "M2 adds Spark movement, collection and level completion to the accepted M1 foundation. "
@@ -795,7 +806,12 @@ def prepare_stage(stage, out, previous_run=None, *, fixture_root=FIXTURE_ROOT, g
     config["_note"] = f"Independent cumulative stage {stage}; next-stage preparation requires explicit selection and prior acceptance."
     config["verify"].update(tests="acceptance", command=["node", "{tests}/run.mjs", "--game", "{workspace}",
         "--out", "{report}", "--evidence", "{artifacts}/browser", "--milestones", ",".join(prefix)])
-    config["agent"]["rules"] = _rules(stage, guidance_profile)
+    # Each stage's cumulative specification is at most about 38 KB, so it is supplied in the prompt together
+    # with a generated workspace map; otherwise fresh conversations spend most turns and context reading them.
+    embedded = (source / "spec" / "SPEC.md").stat().st_size <= 40_000
+    config["agent"]["embed_spec"] = embedded
+    config["agent"]["workspace_map"] = True
+    config["agent"]["rules"] = _rules(stage, guidance_profile, embedded)
     config["agent"]["work_items"] = _work_items(stage, guidance_profile)
     config["memory"]["instructions"] = (
         f"Keep concise troubleshooting lessons from repairs actually observed in the current {stage} attempt. "
