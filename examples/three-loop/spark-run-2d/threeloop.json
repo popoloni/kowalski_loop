@@ -1,0 +1,45 @@
+{
+  "_note": "Classic Spark Run 2D only: six milestones, model-written game from a documentation-only seed. The selected Kowalski oMLX model and native budgets apply; USD reference fields are unused.",
+  "project": "spark-run-2d",
+  "context": "SPARK RUN classic, an original offline 2D circuit-board maze arcade game in vanilla JavaScript",
+  "spec": "spec/SPEC.md",
+  "spec_extra": ["spec/maze.txt"],
+  "seed": "seed",
+  "verify": {
+    "tests": "acceptance",
+    "command": ["node", "{tests}/run.mjs", "--game", "{workspace}", "--out", "{report}", "--evidence", "{artifacts}/browser"],
+    "report": "json",
+    "timeout_s": 2400
+  },
+  "agent": {
+    "model": "managed-local",
+    "tools": "Read,Write,Edit,Glob",
+    "allowed_bash": [],
+    "per_call_budget_usd": 1.0,
+    "per_call_timeout_s": 2400,
+    "rules": [
+      "Implement only the current milestone and preserve earlier accepted behaviour. Deliver index.html, css/style.css and js/*.js using classic scripts, no external resources, and direct file:// loading.",
+      "Use only advertised file tools. You cannot execute commands or external tests; the independent verifier runs Node and Chromium after the attempt and supplies failure evidence.",
+      "During REPAIR, use the supplied failure evidence to inspect and edit source. Instructions to reproduce or rerun checks are fulfilled by the independent verifier after this attempt; do not claim to have executed them.",
+      "Read SPEC.md through bounded Read calls using explicit offset and limit. The instruction to read the authoritative specification before editing means reading the current milestone's relevant sections below, once each. Never request the whole SPEC.md or reread an unchanged range during this attempt. BUILD already includes the current acceptance criteria; REPAIR includes failure evidence. Do not reread all acceptance criteria at lines 389 onward.",
+      "Use only the current milestone's SPEC.md reading plan, with 1-based (offset,limit) pairs. M1: (29,76) architecture/visual/map/coordinates; (119,77) starting positions/full hook/phases; (337,26) DOM/layout. M2: (89,30) movement/turning; (182,20) phases/collecting; (288,10) speeds. M3: (96,35) walkability/movement/starts; (135,15) debug hooks; (202,60) drone states/release/targets/decisions/modes/collisions; (288,32) speeds/schedule/release tables. M4: (202,18) dock/return paths; (233,36) decisions/modes/collisions/overload; (288,10) speeds; (306,6) overload duration. M5: (182,38) phases/collection/release; (269,66) bonuses/lives/high-score/all tables. M6: (39,10) visual identity; (182,14) phases; (281,5) high score; (335,54) DOM/layout/input/audio/accessibility/invariants.",
+      "Start with those bounded specification reads, then implement the current milestone. Do not spend calls discovering the known seed with Glob or reading README.md or maze.txt: the exact maze is already in M1's assigned SPEC.md range. Do not scan future milestones. If feedback identifies a missing rule outside the assigned ranges, read only that specific small section once.",
+      "Read relevant existing implementation files once before editing, in bounded ranges. Use index.html to identify linked module paths when necessary; reuse paths and code already read. For a fresh M1 workspace, create the specified deliverables after the three planned reads. Keep scratch files out of the workspace and finish after completing the requested edits.",
+      "Keep each Write payload bounded: create modular implementation files of roughly 200 lines or fewer per Write, then use focused Edit calls for additions. The native output limit is 4096 tokens per response. Fully implement the current milestone's required behaviour across those modules; do not replace required behaviour with placeholders or claim completion without making the requested changes.",
+      "The game must implement the real rules and controls. Debug hooks arrange situations in that same simulation; never detect the verifier or fabricate state or PASS outputs. Human visual review remains separate."
+    ]
+  },
+  "budget": {"total_usd": 15.0, "max_attempts_per_milestone": 4},
+  "progress": {"repeat_limit": 2, "plateau_limit": 2, "strategy_switches": 1},
+  "memory": {
+    "enabled": true,
+    "model": "managed-local",
+    "dream_budget_usd": 1.5,
+    "max_store_chars": 6000,
+    "target_store_chars": 2500,
+    "max_store_files": 4,
+    "spec_check": true,
+    "check_budget_usd": 0.5,
+    "instructions": "Keep short transferable lessons about this six-milestone 2D game: file and hook locations, mistakes fixed after verifier feedback, rules easy to misread and preserving prior milestones. Retain useful prior lessons. The complete specification is authoritative; do not invent other modes, unseen evidence or claims of human visual approval."
+  }
+}

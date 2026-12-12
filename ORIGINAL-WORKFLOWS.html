@@ -1,0 +1,224 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ORIGINAL-WORKFLOWS</title><style>body{max-width:1080px;margin:42px auto;padding:0 24px;font:18px/1.7 Georgia,serif;color:#223744;background:white}h1,h2,h3,nav,table{font-family:system-ui,sans-serif}h1{font-size:38px;line-height:1.2}h2{border-top:1px solid #ddd;padding-top:24px;margin-top:42px}pre{background:#f3f6f8;border-left:4px solid #246779;padding:20px;overflow:auto;font:13px/1.6 monospace}code{font: .85em monospace;overflow-wrap:anywhere}pre code{white-space:pre;overflow-wrap:normal}a{color:#12677a}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid #ccd;padding:10px;text-align:left}blockquote{border-left:3px solid #789;padding-left:14px}img{max-width:100%}@media(max-width:600px){body{font-size:16px;padding:0 16px}h1{font-size:28px}pre{font-size:12px}table{font-size:12px}}</style><body><h1>Kowalski 2.9 — original workflows, interchangeable backends, fixed 16 GB target</h1>
+<p><em>8 October 2026. Source integration and model-free verification, not a new model benchmark.</em></p>
+<p>Your host is an <strong>M2 Pro with 64 GB</strong>. The target is a <strong>16 GB M4-class memory envelope</strong>. The extra host capacity is not used to increase the configured model, cache, context or workload allowances. This is a capacity-policy simulation: it does not reproduce the M4 processor, memory bandwidth, paging pressure or thermals.</p>
+<p>The previous 2.8 Pac-Man runner was too narrow: it filled JavaScript regions and made direct mode exclusive of Claude. This revision instead connects the two backends to the <strong>original <code>Supervisor</code>, <code>Executor.choose_executor</code>, loop modes, verification pipeline and Git checkpoint workflow</strong>. Pac-Man is ordinary task data. Neither model receives a special application executor.</p>
+<h2>What the original documentation actually says</h2>
+<p>I reviewed the supplied repository, specifically <a href="docs/original-workflow-reference/LOOP.md">LOOP.md</a>, <a href="docs/original-workflow-reference/HEADROOM.md">HEADROOM.md</a>, its README and the callable source. Their source hashes are retained. The original semantics are:</p>
+<ul>
+<li><code>Supervisor.run()</code> is the common engine for <code>plan</code>, <code>continuous</code>, <code>watch</code> and <code>supervised</code> modes.</li>
+<li>A task defaults to <code>agent</code>. <code>mode: direct</code> with <code>strategy: rewrite</code> chooses whole-file direct generation; <code>strategy: edit</code> chooses the agent. Otherwise the original context/file-size rule applies. There is no new LLM complexity classifier.</li>
+<li>Deterministic verification, expected content, change requirements, wiring/smoke hooks, plugin checks, risk policy and Git checkpoints decide whether a task is accepted. Optional LLM review retains the original advisory/fail-open semantics; it is not a substitute for those tests.</li>
+<li>Retries and WIP resumes are bounded. A completed failed attempt can change executor. An unknown, possibly still-running inference is not safe to retry automatically.</li>
+</ul>
+<p>These are implemented through the existing engine, with a managed-service/executor adapter. The original watcher remains optional and needs the project's <code>legacy</code>/watchdog dependency. Plan mode does not require watchdog. Supervised mode requires an interactive terminal, not the automatic background loop.</p>
+<h2>One configuration and one session</h2>
+<p>Only <strong><code>llmstack_config.json</code></strong> supplies runtime settings. <code>plan.json</code> is task data, not another server configuration. Session records, hashes and backups are evidence, not competing configuration sources.</p>
+<pre><code class="language-text">                         llmstack_config.json
+                     active_model + policy + startup
+                                  |
+                   normal launch_kowalski.bash
+                                  |
+             selected native backend + shared dashboard
+                                  |
+       +--------------------------+--------------------------+
+       |                                                     |
+ interactive Claude Code                    original Supervisor / plan loop
+       |                                      direct OR agent per task
+       +--------------------------+--------------------------+
+                                  |
+                existing Anthropic/OpenAI adapter :8790
+                                  |
+                    configured real Headroom :8789
+                                  |
+             private post-compression admission guard :8788
+                                  |
+                  one selected native model :8787
+</code></pre>
+<p>Both execution routes use the same Headroom process and the same post-compression token check. Failure of a configured Headroom process is an error, not a silent uncompressed fallback. Ports are drawn from the common file.</p>
+<p><strong>Declared difference from the historical large-machine stack:</strong> this managed path retains the built-in Claude protocol adapter developed in the earlier fixes, rather than starting a second CCR process. It now starts the real configured Headroom proxy. The proxy's structural/code-aware path remains available, while learned Kompress and its learned fallback are disabled to avoid an additional compressor model inside the target budget. This is not a claim of identical compression behavior to every previous CCR/Headroom installation.</p>
+<p>The public count-tokens endpoint counts the original request. Native generation is admitted against the actual post-Headroom token sequence; those are different boundaries. No arbitrary character estimate replaces native token counting.</p>
+<h2>The fixed target budget</h2>
+<p>The configured baseline is <strong>16 GiB target − 4 GiB reserved for the operating system = 12 GiB charged workload</strong>. The 4 GiB reserve is a proposed policy, not a measured amount used by every M4 system.</p>
+<table>
+<thead>
+<tr>
+  <th>Control</th>
+  <th style="text-align:right">Fixed starting value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Target RAM</td>
+  <td style="text-align:right">16 GiB</td>
+</tr>
+<tr>
+  <td>OS reserve</td>
+  <td style="text-align:right">4 GiB</td>
+</tr>
+<tr>
+  <td>Native-process RSS ceiling</td>
+  <td style="text-align:right">10 GiB</td>
+</tr>
+<tr>
+  <td>MLX evaluation-memory guideline</td>
+  <td style="text-align:right">9 GiB</td>
+</tr>
+<tr>
+  <td>MLX reusable allocation cache</td>
+  <td style="text-align:right">256 MiB</td>
+</tr>
+<tr>
+  <td>Context / output</td>
+  <td style="text-align:right">8,192 / 2,048 tokens</td>
+</tr>
+<tr>
+  <td>Concurrent native requests</td>
+  <td style="text-align:right">1</td>
+</tr>
+<tr>
+  <td>Memory observation interval</td>
+  <td style="text-align:right">0.25 seconds</td>
+</tr>
+<tr>
+  <td>Allowed additional host swap</td>
+  <td style="text-align:right">0.25 GiB</td>
+</tr>
+</tbody>
+</table>
+<p>The monitor charges the controller's process tree and the registered client tree, including Headroom, Claude and browser/verifier children. It deduplicates PID/create-time identities. When available, overlapping MLX active-plus-cache memory is combined with native RSS using a maximum, not blindly added twice. Other-process shared pages can still be counted more than once: this conservative charge is not a perfect physical-memory measurement.</p>
+<p>An observed breach stops further execution and the owned native session even when the real host still has ample free RAM. Owned headless Claude/verifier processes also monitor session health and terminate on a stopped/over-budget session. Model switching never raises the target.</p>
+<p>Before model import, the existing backend Python sets process-local MLX memory/cache/wired ceilings. Later Python setter calls cannot raise those configured ceilings. <strong>MLX documents <code>set_memory_limit</code> as a guideline, not an OS hard allocation cap.</strong> The independent sampler can observe an overshoot only after it occurs. A 64 GB host also retains different filesystem caches, compression and paging behavior. This package therefore never certifies hard 16 GB isolation or M4 performance equivalence.</p>
+<p>For llama.cpp, fixed GPU placement and <code>--fit off</code> avoid selecting a larger working set from the host's 64 GB. Context and host cache remain bounded. Clear oversized weight payloads and declared host requirements are refused before load. A model remaining in the registry is not a promise that it meets this target.</p>
+<p>The dashboard separates <strong>actual installed RAM</strong> from <strong>target RAM, reserved OS, charged workload, remaining target headroom and peak charge</strong>. Its native decode fields remain <code>N/A</code> when a server does not supply them. Headroom counters are shown only when present in this session's traffic records, with their sample/window scope; they are not native GPU counters.</p>
+<h2>1. Apply the source update while stopped</h2>
+<p>Exit Claude and stop the current Kowalski session normally. Keep your existing workspace, <code>PLAN.md</code>, approvals, model downloads and environments.</p>
+<p>Extract <code>Kowalski_Original_Workflows_2_9.zip</code> into Downloads, then run:</p>
+<pre><code class="language-bash">&quot;$HOME/LocalAI/kowalski-unified/env/bin/python&quot; &quot;$HOME/Downloads/Kowalski_Original_Workflows_2_9/apply_update.py&quot; &quot;$HOME/LocalAI/kowalski-unified&quot;
+</code></pre>
+<p>The updater accepts the delivered <strong>2.7 or 2.8 source</strong> and refuses unknown local edits. It backs up changed code but does <strong>not</strong> replace <code>llmstack_config.json</code>, an environment, model, key, workspace or result directory. Its validation report distinguishes model-free tests from inference.</p>
+<p>For a fresh installation, the complete cumulative ZIP contains <code>kowalski-unified/</code>; retain any existing directory as a rollback copy. Use <code>bash bin/install_kowalski.bash</code> only to install the controller in a fresh checkout. Do not copy the fresh configuration over your customized configuration.</p>
+<h2>2. Select the 16 GB policy and original Headroom installation</h2>
+<p>The earlier original documentation used <code>~/headroom-env/bin/headroom</code>. Check your existing location; this patch does not install or upgrade it:</p>
+<pre><code class="language-bash">cd &quot;$HOME/LocalAI/kowalski-unified&quot;
+&quot;$HOME/headroom-env/bin/headroom&quot; proxy --help
+</code></pre>
+<p>Preview the common-file changes:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash workflow configure --headroom-executable &quot;$HOME/headroom-env/bin/headroom&quot;
+</code></pre>
+<p>After reviewing, apply:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash workflow configure --headroom-executable &quot;$HOME/headroom-env/bin/headroom&quot; --apply
+</code></pre>
+<p>Use the actual path when it differs. The configured executable must support the inspected proxy flags. A missing/incompatible proxy is a startup error; no model is quietly called by another route.</p>
+<p>This command preserves the registry, active model, checkpoint approval and existing local model paths. It sets the fixed resource policy, disables the old special direct-only switch, and initially selects <code>workflow.startup: serve</code>. It does not authorize unattended file edits or verifier execution. It saves a configuration backup; do not re-run configure later merely to launch another task, because it resets workflow defaults and approvals for unattended execution.</p>
+<p>Check the effective result:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash workflow inspect
+bash bin/kowalski.bash model list
+</code></pre>
+<h2>3. Interactive Claude on either model</h2>
+<p>With the session stopped, select one backend:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash model use bonsai-ternary
+</code></pre>
+<p>Your existing Bonsai loader approval is retained. A fresh installation requires reviewing the local loader and adding the existing <code>--accept-checkpoint-code</code> acknowledgment once. Do not approve a changed loader without review.</p>
+<p>Start normally in Terminal A:</p>
+<pre><code class="language-bash">bash bin/launch_kowalski.bash
+</code></pre>
+<p>Wait for READY and the real tool round trip. In Terminal B:</p>
+<pre><code class="language-bash">cd &quot;$HOME/LocalAI/kowalski-unified&quot;
+bash bin/kowalski.bash dashboard --verify --json
+bash bin/launch_claude.bash
+</code></pre>
+<p>The previous safe-mode/restricted file-tool controls and message/template compatibility fixes are retained. Tools are the configured Read/Edit/Write/Glob subset; no shell or permission bypass is added. Headroom does not remove the actual native context limit. Large requests still fail rather than silently growing the memory envelope.</p>
+<p>For Qwen, finish the client and stop Terminal A, then select <code>qwen38-iq2s</code> and start normally. Both use the same client commands and workflow; their native loaders are different.</p>
+<h2>4. Prepare Pac-Man as a normal plan</h2>
+<p>The new task is a complete <strong>single-file HTML/CSS/JavaScript application</strong>, built through five whole-file/edit milestones. It is not the earlier host-written JavaScript-region scaffold. The plan specifies a compact grid and public state interface for deterministic verification; that is a declared benchmark contract, not a prewritten solution.</p>
+<ol>
+<li>Draw the static grid, pellets and player.</li>
+<li>Implement arrow movement and collisions.</li>
+<li>Add pellet collection, scoring and winning.</li>
+<li>Add one moving ghost, collision and losing.</li>
+<li>Add restart, pause and instructions; rerun cumulative checks.</li>
+</ol>
+<p>Each passing task commits a working milestone. A failed later task rolls back to the last checkpoint. The plan file stores original status fields, and the run artifacts retain responses and verification failures. Browser checks are mechanical; visual quality and playability still need manual review.</p>
+<p>The checker uses the Playwright installation supplied for the earlier experiment. When it is absent, install it into the controller environment, not the model environment:</p>
+<pre><code class="language-bash">env/bin/python -m pip install &quot;playwright==1.57.0&quot;
+env/bin/python -m playwright install chromium
+env/bin/python -m pip check
+</code></pre>
+<p><strong>Unattended verification executes generated JavaScript, and arbitrary original plan verifiers can execute other code. Use a disposable account or VM without secrets. The original Git loop resets/cleans rejected work inside <code>dev_root</code>. Never point it at an uncommitted production checkout.</strong></p>
+<p>Choose one test mode; each command below creates a new isolated experiment directory and an ordinary original-schema <code>plan.json</code>:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash workflow pacman --mode direct --allow-verification-code --apply
+</code></pre>
+<pre><code class="language-bash">bash bin/kowalski.bash workflow pacman --mode agent --allow-agent-edits --allow-verification-code --apply
+</code></pre>
+<pre><code class="language-bash">bash bin/kowalski.bash workflow pacman --mode mixed --allow-agent-edits --allow-verification-code --apply
+</code></pre>
+<p>Do not run all three creation commands before one run: the last explicitly applied plan becomes active. <strong>Mixed</strong> starts the first two tasks as direct rewrites and the later three as agent edits, with bounded cross-executor fallback. Pure direct and pure agent disable cross-mode switching to make the comparison interpretable.</p>
+<p>Your existing <code>workspace/PLAN.md</code> and <code>index.html</code> are untouched. The new common configuration deliberately points <code>dev_root</code> and <code>plan_file</code> at the new experiment. The plan is printed/available under <code>experiments/</code> for inspection before execution.</p>
+<h2>5. Start the unattended loop normally</h2>
+<p>After selecting the model and preparing the plan, run in Terminal A:</p>
+<pre><code class="language-bash">bash bin/launch_kowalski.bash
+</code></pre>
+<p><code>workflow.startup: loop</code> now causes normal startup to run the configured plan automatically after the text gate. The original <code>Supervisor</code> then picks the task executor. Before an agent attempt it also requires the live tool gate. No manual prompt is needed between passing milestones.</p>
+<p>The dashboard shows the current task, executor, attempt, switch origin, outcome and resource charge alongside the same native model/session. External tests decide acceptance. A real resource violation, native crash or unknown in-flight timeout stops the run; the controller does not turn it into another executor attempt.</p>
+<p>To attach a plan manually to an already READY serving session instead:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash loop
+</code></pre>
+<p>Do not invoke this alongside an automatically running loop. The shared client-operation lock refuses overlapping clients/evaluations.</p>
+<p>At completion, the server stays available by default, with the loop result visible. <code>workflow.stop_server_on_complete</code> is the explicit alternative. Stop it before changing model or configuration.</p>
+<p>To return to interactive startup after a plan experiment:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash workflow startup serve --apply
+bash bin/launch_kowalski.bash
+</code></pre>
+<p>The current <code>dev_root</code> remains the experiment workspace, so Claude can inspect the accepted artifact; change it deliberately while stopped when necessary.</p>
+<h2>Retry and verification policy</h2>
+<p>This is the policy prepared for mixed execution:</p>
+<pre><code class="language-json">{
+  &quot;max_retries&quot;: 3,
+  &quot;max_resumes&quot;: 1,
+  &quot;retry_policy&quot;: {
+    &quot;direct_to_agent&quot;: true,
+    &quot;agent_to_direct&quot;: true,
+    &quot;outcomes&quot;: [&quot;VERIFY_FAILED&quot;, &quot;BAD_OUTPUT&quot;, &quot;FORMAT_ERROR&quot;, &quot;OUTPUT_LIMIT&quot;, &quot;CONTEXT_LIMIT&quot;],
+    &quot;max_switches&quot;: 1
+  }
+}
+</code></pre>
+<p>These fields are in <code>llmstack_config.json</code>; a task may override <code>retry_policy</code> with the same validated fields. A switch consumes the next bounded attempt; it is not an uncounted nested generation. Git rollback precedes switching, and the same model/context/memory envelope remains selected.</p>
+<p><code>mode</code>, <code>strategy</code>, <code>file</code>, <code>context</code>, <code>verify</code>, <code>expect</code>, <code>require_change</code>, <code>on_format_error</code> and <code>loop_strategy</code> retain their original roles. An agent-to-direct fallback requires a declared output file. Optional token-estimate budgets in the original runlog remain explicitly estimates, separate from native token usage.</p>
+<p><strong>Safety distinction from the older transport:</strong> a completed bad answer can switch executors. A timeout with uncertain inference, a dead worker, a memory breach or a damaged tool protocol does not automatically restart or retry. Direct output ending at the token ceiling is recorded but not appended indefinitely; it can fall back to a scoped agent edit when policy permits. Original WIP resume decisions are retained for cleanly returned <code>TIMEOUT</code>/<code>AGENT_ERROR</code> outcomes, not for an unknown running native request.</p>
+<p>Optional review remains advisory as documented in the original source. For this Pac-Man comparison, the supplied deterministic browser checks and task risk policy are the acceptance mechanism; LLM review defaults off.</p>
+<h2>Backend interchangeability, not a two-name special case</h2>
+<p>The managed registry now accepts the existing <code>mlx</code>, <code>dflash</code> and <code>turboquant</code> types in addition to <code>mlx_packed</code> and <code>llamacpp_iq2</code>. It does not require exactly two aliases. Selection, supervisor, retry engine, dashboard and evaluation paths use the configured registry entry, not a branch testing whether the name contains Bonsai or Qwen.</p>
+<p>Existing additional entries are retained by the configuration updater. In a managed entry, use the existing <strong>local checkpoint path</strong> and its actual <code>runtime_python</code> or native executable; preserve the Hub identity in <code>source</code>. For DFlash include its local draft path. This path does not automatically fetch a missing Hub model or borrow another environment. The pinned text-tokenizer and native support must pass preflight for that actual runtime.</p>
+<p>A generic ordinary MLX entry has this shape (replace the paths with real existing ones before selecting it):</p>
+<pre><code class="language-json">{
+  &quot;type&quot;: &quot;mlx&quot;,
+  &quot;target&quot;: &quot;/absolute/path/to/existing-4bit-model&quot;,
+  &quot;runtime_python&quot;: &quot;/absolute/path/to/its-venv/bin/python&quot;,
+  &quot;source&quot;: &quot;publisher/exact-checkpoint&quot;,
+  &quot;ram_required_gb&quot;: 16,
+  &quot;temp&quot;: 0.2,
+  &quot;top_p&quot;: 0.95,
+  &quot;top_k&quot;: 20
+}
+</code></pre>
+<p>Add it under <code>models</code> in the same common file, stop/select/start normally, and use the unchanged plan. The old registry's declared 48/56 GB models are not deleted, but are <strong>not admitted by the 16 GB policy</strong>. A nominal 16 GB host requirement is not incorrectly treated as 16 GB of model-process memory; payload and observed-process checks remain separate.</p>
+<p>The old bigger-machine presets are overridden in the derived runtime view by this experiment's fixed cache/concurrency/context settings. Compatibility at the registry/interface layer does not prove every old checkpoint or CLI version works within 16 GB. Unsupported native flags fail visibly; no runtime upgrade or silent flag removal occurs.</p>
+<h2>Compare and retain evidence</h2>
+<p>Run one fresh plan per model and mode. After stopping the server, select the other model and create the same plan mode again before launching: otherwise an already completed plan correctly has nothing left to do.</p>
+<p>Loop artifacts live under the configured state directory's <code>loop-results/&lt;timestamp&gt;-&lt;model&gt;/</code>. They contain the actual model/session/config digest, original plan, attempt events, whole responses, verification outputs, and final result. Accepted code is in that experiment's <code>workspace/index.html</code> and its Git history. Runtime logs and resource observations remain session-specific.</p>
+<p>Compare <strong>accepted milestones, verification errors and attempts first</strong>, then elapsed time and peak charged memory. Label results <strong>M2 Pro host / 16 GiB target policy</strong>, not physical M4 measurements. Earlier timings from this host must not be relabelled M4 results; there is no valid simple token-rate conversion between the two chips.</p>
+<p>The existing Raschka evaluation commands attach to the same selected session and Headroom route. They remain a different task suite from Pac-Man. No successful model score is bundled.</p>
+<h2>Validation and limits</h2>
+<p>See <a href="WORKFLOW-VALIDATION.md">WORKFLOW-VALIDATION.md</a> for the executed test counts and evidence. Tests exercise the real Supervisor, Git operations, manager, gateway, dashboard and verification subprocesses, with explicit synthetic native/Claude/Headroom endpoints. A separate Chromium test executes the real checker against a hand-written reference fixture and rejects wrong scoring. The fixture is marked synthetic and never counted as a model-generated game.</p>
+<p><strong>No live Bonsai, Qwen, Claude Code, real Headroom compression, macOS allocation enforcement or M4 run was executed in this container.</strong> The source interfaces and shared control path have been exercised; the next run on your machine is the acceptance test for the real components. The optional watchdog/full historical suite is not claimed to run when its declared dependency is absent.</p>
+<h3>Primary implementation references</h3>
+<ul>
+<li><a href="docs/original-workflow-reference/LOOP.md">Original workflow explanation</a> and <a href="docs/original-workflow-reference/source-hashes.json">source hashes</a>.</li>
+<li><a href="docs/original-workflow-reference/HEADROOM.md">Original Headroom configuration and behavior</a>.</li>
+<li><a href="https://ml-explore.github.io/mlx/build/html/python/_autosummary/mlx.core.set_memory_limit.html">MLX evaluation-memory guideline</a>.</li>
+<li><a href="https://github.com/chopratejas/headroom/blob/main/headroom/proxy/server.py">Headroom proxy upstream configuration</a>: upstream URL, offline controls, reported counters and Kompress fallback distinction.</li>
+<li><a href="https://github.com/ggml-org/llama.cpp/tree/master/tools/server">llama.cpp server options</a>: native fit/cache/context options; actual installed build is checked.</li>
+<li><a href="https://code.claude.com/docs/en/llm-gateway-protocol">Claude gateway protocol</a>: the previously implemented capability negotiation remains active.</li>
+</ul>
+<script>document.querySelectorAll('pre').forEach(p=>{const c=p.querySelector('code');if(!c)return;const b=document.createElement('button');b.textContent='Copy command';b.style.cssText='float:right;margin:0 0 8px 8px';b.onclick=async()=>{try{await navigator.clipboard.writeText(c.textContent);b.textContent='Copied'}catch(e){const r=document.createRange();r.selectNodeContents(c);const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Selected; copy'}};p.prepend(b)})</script></body></html>

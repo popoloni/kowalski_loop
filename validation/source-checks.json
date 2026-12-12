@@ -1,0 +1,16 @@
+{
+  "python": "3.13.5",
+  "platform": "Linux-6.18.44-x86_64-with-glibc2.41",
+  "python_3_11_syntax_files": 76,
+  "bash_syntax_files": 22,
+  "config_file": "llmstack_config.json",
+  "active_model": "bonsai-ternary",
+  "exact_models": [
+    "bonsai-ternary",
+    "qwen38-iq2s"
+  ],
+  "runtime_configuration_files": [
+    "llmstack_config.json"
+  ],
+  "model_inference_executed": false
+}

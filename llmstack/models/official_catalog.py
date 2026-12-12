@@ -1,0 +1,117 @@
+"""Official Kowalski model catalog restored from the user's July 2026 library config.
+
+These aliases/targets are intentionally kept separate from the two later 16-GiB
+candidates.  Managed mode resolves Hugging Face repository references from the
+local cache at startup and never downloads them implicitly.
+"""
+from __future__ import annotations
+import copy
+
+OFFICIAL_LIBRARY_MODELS = {
+    "dflash-qwen27b-dense": {
+        "type": "dflash",
+        "target": "mlx-community/Qwen3.6-27B-4bit",
+        "draft": "z-lab/Qwen3.6-27B-DFlash",
+        "verify_mode": "adaptive",
+        "max_tokens": 8192,
+        "temp": 0.2,
+        "chat_template_args": {"enable_thinking": False},
+        "cache_max_entries": 64,
+        "cache_max_bytes": "12GB",
+        "max_snapshot_tokens": 32000,
+        "ram_required_gb": 48,
+        "description": "Dense 27B with DFlash speculative decoding",
+    },
+    "dflash-ornith35b-moe": {
+        "type": "dflash",
+        "target": "mlx-community/Ornith-1.0-35B-4bit",
+        "draft": "z-lab/Qwen3.6-35B-A3B-DFlash",
+        "verify_mode": "adaptive",
+        "max_tokens": 8192,
+        "temp": 0.2,
+        "chat_template_args": {"enable_thinking": False},
+        "cache_max_entries": 64,
+        "cache_max_bytes": "12GB",
+        "max_snapshot_tokens": 32000,
+        "ram_required_gb": 48,
+        "description": "Ornith-1.0-35B Mix of Experts with DFlash speculative decoding",
+    },
+    "dflash-qwen35b-moe": {
+        "type": "dflash",
+        "target": "mlx-community/Qwen3.6-35B-A3B-4bit",
+        "draft": "z-lab/Qwen3.6-35B-A3B-DFlash",
+        "verify_mode": "adaptive",
+        "max_tokens": 8192,
+        "temp": 0.2,
+        "chat_template_args": {"enable_thinking": False},
+        "cache_max_entries": 64,
+        "cache_max_bytes": "12GB",
+        "max_snapshot_tokens": 32000,
+        "ram_required_gb": 56,
+        "best_for": "decode",
+        "description": "MoE 35B-A3B 4bit with DFlash speculative decoding",
+    },
+    "dflash-gemma4-12b": {
+        "type": "dflash",
+        "target": "mlx-community/gemma-4-12B-it-4bit",
+        "draft": "z-lab/gemma4-12B-it-DFlash",
+        "verify_mode": "adaptive",
+        "max_tokens": 8192,
+        "temp": 0.2,
+        "chat_template_args": {"enable_thinking": False},
+        "cache_max_entries": 64,
+        "cache_max_bytes": "12GB",
+        "max_snapshot_tokens": 16000,
+        "ram_required_gb": 16,
+        "best_for": "decode",
+        "description": "Dense 12B with DFlash speculative decoding",
+    },
+    "mlx-gemma4-12b": {
+        "type": "mlx",
+        "target": "mlx-community/gemma-4-12b-coder-fable5-composer2.5-4bit",
+        "draft": None,
+        "max_tokens": 1024,
+        "temp": 0.2,
+        "chat_template_args": {"enable_thinking": False},
+        "prompt_concurrency": 1,
+        "prefill_step_size": 2048,
+        "cache_max_entries": 64,
+        "cache_max_bytes": "8GB",
+        "ram_required_gb": 8,
+        "best_for": "quality",
+        "description": "Dense 12B on pure MLX server without DFlash",
+    },
+    "mlx-ornith35b": {
+        "type": "mlx",
+        "target": "mlx-community/Ornith-1.0-35B-4bit",
+        "draft": None,
+        "max_tokens": 8192,
+        "temp": 0.2,
+        "chat_template_args": {"enable_thinking": False},
+        "prompt_concurrency": 1,
+        "prefill_step_size": 4096,
+        "cache_max_entries": 64,
+        "cache_max_bytes": "16GB",
+        "ram_required_gb": 16,
+        "best_for": "quality",
+        "description": "Dense 35B on pure MLX server without DFlash",
+    },
+    "turboquant-qwen35b-moe": {
+        "type": "turboquant",
+        "target": "manjunathshiva/Qwen3.6-35B-A3B-tq3-g32",
+        "draft": None,
+        "kv_k_bits": 8,
+        "kv_v_bits": 3,
+        "kv_min_tokens": 128,
+        "prompt_concurrency": 1,
+        "max_tokens": 8192,
+        "temp": 0.2,
+        "ram_required_gb": 24,
+        "best_for": "agentic",
+        "description": "Sparse MoE 35B / ~3B active",
+    },
+}
+
+
+def official_models():
+    return copy.deepcopy(OFFICIAL_LIBRARY_MODELS)

@@ -1,0 +1,56 @@
+╭───────────────────────────────────────────────────────────────────────────── Audit scope ──────────────────────────────────────────────────────────────────────────────╮
+│ REPLAY VERIFICATION — real historical response fields, synthetic native process. No live model inference.                                                              │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ KOWALSKI  |  qwen38-iq2s  |  READY  |  session 098c730623b7                                                                                                            │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭───── One managed session (history when stopped) ─────╮╭───────── Observed memory (no invented VRAM) ──────────╮╭───────── Claude / Raschka: this session only ─────────╮
+│ Configured       qwen38-iq2s                         ││ Installed RAM          N/A                            ││ Client              none                              │
+│ Serving          qwen38-iq2s                         ││ System available       N/A                            ││ Suite               not run                           │
+│ Backend          llamacpp_iq2                        ││ Swap used              N/A                            ││ Stage               —                                 │
+│ Native / gateway 41939 / 57597                       ││ Native-process RSS     N/A                            ││ Task                —                                 │
+│ Context / output 4096 / 1024                         ││ GPU/unified allocation N/A                            ││ Attempted / planned — / —                             │
+│ Tool gate        PASS                                ││ Power / thermal        N/A                            ││ Pass / fail         — / —                             │
+│ Configuration    MATCH                               ││ Scope                  RSS is not GPU/total. Do not   ││ Not run             —                                 │
+│ Config file      kowalski-dashboard-replay-_nq0mm1m/ ││                        sum these counters.            ││ Rubric              Human review separate from        │
+│                  llmstack_config.json                ││                                                       ││                     automated gates                   │
+│                                                      ││                                                       ││                                                       │
+│                                                      ││                                                       ││                                                       │
+│                                                      ││                                                       ││                                                       │
+╰──────────────────────────────────────────────────────╯╰───────────────────────────────────────────────────────╯╰───────────────────────────────────────────────────────╯
+╭─────────────────────────────────────────── Recent requests — backend-reported decode only; no DFlash/Headroom substitution ────────────────────────────────────────────╮
+│ ┏━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┓ │
+│ ┃ Time                  ┃ Result           ┃      In ┃        Out ┃           Cached ┃           Wall s ┃              Prefill s ┃             Decode/s ┃ Stop       ┃ │
+│ ┡━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━┩ │
+│ │ 14:53:54              │ ok               │      72 │         26 │                0 │             0.01 │                  1.980 │                 8.28 │ stop       │ │
+│ │ 14:53:54              │ ok               │      47 │          8 │                0 │             0.01 │                  1.162 │                 8.00 │ stop       │ │
+│ │ 14:53:54              │ ok               │      72 │         26 │               68 │             0.01 │                  0.386 │                 8.06 │ stop       │ │
+│ │ 14:53:54              │ ok               │      47 │          8 │               43 │             0.01 │                  0.405 │                 8.95 │ stop       │ │
+│ │ 14:53:54              │ ok               │      72 │         26 │               68 │             0.01 │                  0.501 │                 7.92 │ stop       │ │
+│ │ 14:53:54              │ ok               │      47 │          8 │               43 │             0.02 │                  0.403 │                 9.46 │ stop       │ │
+│ └───────────────────────┴──────────────────┴─────────┴────────────┴──────────────────┴──────────────────┴────────────────────────┴──────────────────────┴────────────┘ │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────── Evidence / diagnostics ────────────────────────────────────────────────────────────────────────╮
+│ Requests: 9 responses (including startup probes);  0 errors; 0 truncated. Decode is shown only when supplied by the native backend. SSE heartbeat is not TTFT.         │
+│ These are protocol responses, not coding/quality passes. Rejected before inference: 0.                                                                                 │
+│ Observed native model: qwen38-iq2s                                                                                                                                     │
+│ Runtime fingerprint: b11429-d81235049                                                                                                                                  │
+│ REPLAY ONLY: Linux harness memory omitted; wall time is replay overhead, not historical Mac latency.                                                                   │
+│ Native log: /tmp/kowalski-dashboard-replay-_nq0mm1m/logs/qwen38-iq2s-098c730623b74eaba530ec024a20d43f-backend.log                                                      │
+│                                                                                                                                                                        │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

@@ -1,0 +1,69 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WORKFLOW-VALIDATION</title><style>body{max-width:1080px;margin:42px auto;padding:0 24px;font:18px/1.7 Georgia,serif;color:#223744;background:white}h1,h2,h3,nav,table{font-family:system-ui,sans-serif}h1{font-size:38px;line-height:1.2}h2{border-top:1px solid #ddd;padding-top:24px;margin-top:42px}pre{background:#f3f6f8;border-left:4px solid #246779;padding:20px;overflow:auto;font:13px/1.6 monospace}code{font: .85em monospace;overflow-wrap:anywhere}pre code{white-space:pre;overflow-wrap:normal}a{color:#12677a}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid #ccd;padding:10px;text-align:left}blockquote{border-left:3px solid #789;padding-left:14px}img{max-width:100%}@media(max-width:600px){body{font-size:16px;padding:0 16px}h1{font-size:28px}pre{font-size:12px}table{font-size:12px}}</style><body><h1>Workflow restoration 2.9 — executed validation</h1>
+<p>8 October 2026. Tests run on Linux/Python 3.13.5, not macOS. No model weights, real Claude Code, or real Headroom installation were executed.</p>
+<h2>Completed, non-overlapping controller groups</h2>
+<table>
+<thead>
+<tr>
+  <th>Group</th>
+  <th style="text-align:right">Passed</th>
+  <th style="text-align:right">Skipped</th>
+  <th>Transcript</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Existing protocol/token/tool/capability and selected historical regressions</td>
+  <td style="text-align:right">318</td>
+  <td style="text-align:right">3</td>
+  <td><code>validation/workflows/regression-core.txt</code></td>
+</tr>
+<tr>
+  <td>Existing dashboard/audit and unified lifecycle</td>
+  <td style="text-align:right">99</td>
+  <td style="text-align:right">0</td>
+  <td><code>validation/workflows/regression-lifecycle.txt</code></td>
+</tr>
+<tr>
+  <td>Previous direct-benchmark regressions</td>
+  <td style="text-align:right">45</td>
+  <td style="text-align:right">8</td>
+  <td><code>validation/workflows/regression-direct.txt</code></td>
+</tr>
+<tr>
+  <td>New original-workflow integration</td>
+  <td style="text-align:right">30</td>
+  <td style="text-align:right">0</td>
+  <td><code>validation/workflows/workflows-release.txt</code></td>
+</tr>
+<tr>
+  <td>Original loop-strategy and pluggable-gate regressions</td>
+  <td style="text-align:right">27</td>
+  <td style="text-align:right">0</td>
+  <td><code>validation/workflows/original-strategy-gates.txt</code></td>
+</tr>
+<tr>
+  <td><strong>Total</strong></td>
+  <td style="text-align:right"><strong>519</strong></td>
+  <td style="text-align:right"><strong>11</strong></td>
+  <td></td>
+</tr>
+</tbody>
+</table>
+<p>The final new-workflow transcript contains exactly 30 tests. A previous run repeated the README-command check; that duplicate is not counted. Backend-inapplicable cases account for three skips; eight previous browser cases skip in the root/default-browser environment. The separate sandboxed Chromium run below is real browser execution, not an invented substitute for those skipped tests.</p>
+<h2>What the new integration tests exercise</h2>
+<p>Real components: the original <code>Supervisor.run</code>, original executor-selection rule, Git repository/checkpoint/rollback/commit, original verification subprocess, normal managed startup, public gateway, authenticated post-proxy guard, session lifecycle, resource watcher and existing dashboard reader.</p>
+<p>Explicit test doubles: native model responses and native token counting; the Claude executable is a fixture editor; Headroom is a local passthrough fixture rather than the real compressor. These tests establish control-path behavior, not model capability or actual compression.</p>
+<p>Both Bonsai and Qwen identities are exercised through direct failure → rollback → agent success and agent completed-tool failure → direct success. Two further tests start the plan automatically through normal startup. A third ordinary MLX/4-bit alias exercises the same loop without a two-model-name branch. Existing DFlash/MLX/TurboQuant adapter types remain registerable and the 16 GiB rule refuses declared 48 GiB requirements.</p>
+<p>A synthetic 64 GiB host with 13 GiB charged workload and the fixed 4 GiB OS reserve fails the 16 GiB policy even with abundant free host memory. Another test invokes the real resource watcher and confirms an observed breach stops the owned native process. A verifier-process test confirms the health callback stops that owned subprocess. These are sampled-policy tests, not proof of kernel enforcement.</p>
+<p>Headroom counters are validated as optional per-session numeric data. Foreign model/log paths, negative/Boolean values and missing measurements cannot become invented compression savings. Real Headroom counter fields are sourced from its implementation, but actual compression performance remains unmeasured. The live dashboard verifier also checks the configured Headroom PID/create time, ports, health response, and the target-policy record.</p>
+<h2>Browser verifier</h2>
+<p><code>validation/workflows/browser-verifier-results.json</code> contains five passing cumulative stages on a hand-written reference fixture and one deliberately wrong-score rejection. The fixture is explicitly marked synthetic, not model-generated. This ran as the non-root user with <code>/usr/bin/chromium</code>, <code>chromium_sandbox=True</code>, an offline fresh context, intercepted network access and an <code>about:blank?test=1</code> document. No <code>--no-sandbox</code> fallback was used.</p>
+<p>Manual gameplay review remains pending. The browser checks are not claims that Bonsai or Qwen produced an accepted Pac-Man application.</p>
+<h2>Updater checks</h2>
+<p>Nine tests passed: unchanged configuration/environment, backup/idempotence, refusal of local edits, corrupted payload, active lifecycle lock, symlink targets and protected configuration, rollback on write failure, plus the actual complete overlay against both reconstructed 2.7 and 2.8 sources with customized configuration and an existing plan. Later-added documentation files are revalidated by the final manifest/extraction checks.</p>
+<h2>Historical full collection</h2>
+<p>An unfiltered collection finds 530 tests plus one module-level collection error: <code>tests/test_phase2_modes.py</code> imports <code>watchdog</code>, which is not installed in this environment. The original optional watcher dependency is not simulated or hidden. Full watch-mode execution is not claimed. The plan/continuous/supervised constructors and original strategy/gate tests ran separately.</p>
+<h2>Live acceptance still required</h2>
+<p>On the M2 Pro host, review the real Headroom executable, configure the fixed target policy, then start each native backend. Observe the real startup gates and resource reports before a new plan. Real MLX allocation guidance, macOS RSS/Metal accounting, actual Headroom compression, live Claude tools, long-running plans and full Raschka model scores remain unmeasured here.</p>
+<p>Timing on this host is M2 Pro timing under a 16 GiB target policy. It is never reported as measured M4 performance or a hard-isolated physical 16 GiB system.</p>
+<script>document.querySelectorAll('pre').forEach(p=>{const c=p.querySelector('code');if(!c)return;const b=document.createElement('button');b.textContent='Copy command';b.style.cssText='float:right;margin:0 0 8px 8px';b.onclick=async()=>{try{await navigator.clipboard.writeText(c.textContent);b.textContent='Copied'}catch(e){const r=document.createRange();r.selectNodeContents(c);const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Selected; copy'}};p.prepend(b)})</script></body></html>

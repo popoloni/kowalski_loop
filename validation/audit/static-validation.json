@@ -1,0 +1,17 @@
+{
+  "python_311_syntax_files": 83,
+  "bash_scripts": 22,
+  "audit_bash_blocks": 9,
+  "new_document_local_links": 11,
+  "failures": [],
+  "common_configuration_byte_identical": true,
+  "configuration_sha256": "ea4e5fdcdedb33159aa1bd2f362381bcdc9ccf0749b26b6cc020571bf024299f",
+  "llmstack/models/m4_native.py_unchanged": true,
+  "llmstack/managed_config.py_unchanged": true,
+  "llmstack/managed_control.py_unchanged": true,
+  "bin/launch_kowalski.bash_unchanged": true,
+  "bin/launch_claude.bash_unchanged": true,
+  "bin/launch_dashboard.bash_unchanged": true,
+  "document_link_check_scope": "DASHBOARD-AUDIT.md; existing legacy documentation links were not re-certified.",
+  "update_script_311_syntax": true
+}

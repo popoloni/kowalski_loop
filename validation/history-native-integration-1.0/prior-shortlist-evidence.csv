@@ -1,0 +1,3 @@
+profile,label,n,passes,failures,truncated,format_only,suites,median_wall_seconds,total_wall_seconds,failed_wall_seconds,completion_tokens,failed_completion_tokens,with_reasoning,fingerprints,json_contract_passes,json_contract_n,json_contract_median_s,literal_recall_passes,literal_recall_n,literal_recall_median_s
+bonsai-ternary,Bonsai packed ternary · MLX-LM,12,12,0,0,0,2,2.628413666500819,31.592785791001006,0,204,0,0,0.31.3-0.32.0-macOS-26.5.1-arm64-arm-64bit-applegpu_g14s,6,6,3.4812176040004488,6,6,1.6730382079995252
+qwen38-iq2s,Qwen3.8 IQ2_S · llama.cpp,6,6,0,0,0,1,2.8025413119994482,16.642762499999662,0,102,0,0,b11429-d81235049,3,3,3.6714108339983795,3,3,1.2030681670003105

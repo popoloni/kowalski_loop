@@ -1,0 +1,150 @@
+{
+  "date": "2026-10-07",
+  "new_m4_tests": 87,
+  "targeted_original_tests": 9,
+  "passed": 96,
+  "model_inference_performed": false,
+  "actual_claude_invoked": false,
+  "raschka_models_run": false,
+  "bash_blocks_checked": 20,
+  "bash_blocks": [
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 1,
+      "bash_syntax": "pass"
+    },
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 2,
+      "bash_syntax": "pass"
+    },
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 3,
+      "bash_syntax": "pass"
+    },
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 4,
+      "bash_syntax": "pass"
+    },
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 5,
+      "bash_syntax": "pass"
+    },
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 6,
+      "bash_syntax": "pass"
+    },
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 7,
+      "bash_syntax": "pass"
+    },
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 8,
+      "bash_syntax": "pass"
+    },
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 9,
+      "bash_syntax": "pass"
+    },
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 10,
+      "bash_syntax": "pass"
+    },
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 11,
+      "bash_syntax": "pass"
+    },
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 12,
+      "bash_syntax": "pass"
+    },
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 13,
+      "bash_syntax": "pass"
+    },
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 14,
+      "bash_syntax": "pass"
+    },
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 15,
+      "bash_syntax": "pass"
+    },
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 16,
+      "bash_syntax": "pass"
+    },
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 17,
+      "bash_syntax": "pass"
+    },
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 18,
+      "bash_syntax": "pass"
+    },
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 19,
+      "bash_syntax": "pass"
+    },
+    {
+      "file": "M4-QUICKSTART.md",
+      "block": 20,
+      "bash_syntax": "pass"
+    }
+  ],
+  "unchanged_source_checks": [
+    {
+      "file": "llmstack_config.json",
+      "unchanged": true,
+      "sha256": "95fff8e379c7c5b989c52062a414552b0ef78e8ceea7325a3d6120e77bedb726"
+    },
+    {
+      "file": ".gitmodules",
+      "unchanged": true,
+      "sha256": "62424fdf6fa14b7445bc1ba3dc3ef917cc33a53be6283d8ee47957ba174f82ef"
+    },
+    {
+      "file": "pyproject.toml",
+      "unchanged": true,
+      "sha256": "de1261b85e12d47405269400db1a78dd58b0fa956826a989f14a7533c6faddcd"
+    },
+    {
+      "file": "llmstack/services/ccr_service.py",
+      "unchanged": true,
+      "sha256": "1a977231ee91302baad17a49d8210eed289f4c13679f92bf5625173ec106f2ab"
+    },
+    {
+      "file": "llmstack/services/headroom_service.py",
+      "unchanged": true,
+      "sha256": "21967d3a3bc7baa88030bfd0f5b02c78a2575f2f3a7ad8d2c97d22ca6bc69933"
+    },
+    {
+      "file": "llmstack/models/dflash.py",
+      "unchanged": true,
+      "sha256": "922061fa5c37928c9f722d89ba9f8d8950cb195642fc404fe7be76da0e9eb3f0"
+    }
+  ],
+  "notes": [
+    "Synthetic local HTTP protocol responses only.",
+    "One benign synthetic agent fixture uses a stub editor and a real external pytest verifier.",
+    "Legacy README test fails identically in original and modified source.",
+    "Three legacy modules cannot collect here without optional watchdog dependency."
+  ]
+}

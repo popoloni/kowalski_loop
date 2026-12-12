@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kowalski — token-count fix 2.2</title><style>body{max-width:1020px;margin:36px auto;padding:0 24px;font:18px/1.7 system-ui,sans-serif;color:#213746}h1,h2{line-height:1.25}h2{border-top:1px solid #d9e2e8;padding-top:24px;margin-top:38px}a{color:#146b80}pre{overflow:auto;padding:18px;background:#f2f6f8;border-left:4px solid #146b80;font-size:13px}code{font-family:ui-monospace,monospace;overflow-wrap:anywhere}pre code{overflow-wrap:normal}li{margin:12px 0}@media(max-width:650px){body{font-size:16px;padding:0 16px}h1{font-size:28px}}</style><main><h1>Kowalski 2.2 — fix Bonsai input-token accounting</h1>
+<p><em>7 October 2026. Controller correction, not a model/runtime upgrade.</em></p>
+<h2>What your diagnostic establishes</h2>
+<p>The short readiness call completed. The following tool request returned <code>finish_reason: tool_calls</code>, a matching native model ID, and no reported reasoning. Kowalski then rejected it with <code>Backend prompt count exceeds tokenizer estimate plus margin</code>. This is a token-accounting failure in the controller, not evidence of insufficient RAM or an invalid checkpoint. The saved diagnostic does not itself establish that every tool name, argument and tool-result check passed.</p>
+<p>The supplied 2.1 counter used <code>len(tokenizer.apply_chat_template(...))</code> without selecting an explicit return type. In Transformers 5, <code>apply_chat_template</code> defaults to a <code>BatchEncoding</code> mapping. <code>len()</code> on that mapping counts fields such as <code>input_ids</code> and <code>attention_mask</code>, not the tokens in <code>input_ids</code>. MLX-LM 0.31.3's <code>TokenizerWrapper</code> explicitly sets <code>return_dict=False</code>. This made the two counting paths inconsistent.</p>
+<p>The exact old estimate was not retained in your failed-request record. A synthetic reproduction of the API shape gives <code>2</code> fields versus <code>307</code> input tokens: the 19-token readiness request falls inside a 128-token allowance, while the 307-token request does not. The included read-only diagnostic will show the actual counts and return types from your installed tokenizer and compare its complete token-ID sequence with the installed MLX-LM tokenization method.</p>
+<p>Primary source: <a href="https://github.com/huggingface/transformers/blob/v5.0.0/src/transformers/tokenization_utils_base.py">Transformers 5 <code>apply_chat_template</code></a>, <a href="https://github.com/ml-explore/mlx-lm/blob/v0.31.3/mlx_lm/tokenizer_utils.py">MLX-LM 0.31.3 <code>TokenizerWrapper</code></a>, and <a href="https://github.com/ml-explore/mlx-lm/blob/v0.31.3/mlx_lm/server.py">MLX-LM server tokenization</a>. These explain the interface difference; no external source is substituted for the user's failure record.</p>
+<h2>What changed</h2>
+<p>The counter requests <code>return_dict=False</code>, validates the returned integer token sequence, and extracts <code>input_ids</code> if a mapping is nevertheless returned. It refuses malformed or multi-request outputs rather than interpreting their length as tokens. It retains tool definitions, normalizes tool history on a copy, and receives the same allowed template options as native generation. An MLX-specific Python template override is rejected instead of silently counted using a different Jinja path.</p>
+<p>Failed requests now retain the estimated count, backend count, difference and unchanged margin. The error message includes those values, and the dashboard places the error and count comparison at the beginning of its diagnostics panel. A narrow terminal no longer needs to display a long model path before showing why Claude was blocked.</p>
+<p><strong>Unchanged:</strong> <code>llmstack_config.json</code>, model selection, checkpoint approval, all model weights, native environments and launch commands, context/output budgets, <code>token_margin</code>, tool validation, uncertainty/restart policy, and Claude permissions. The llama.cpp counter is unchanged. This patch does not grant readiness or convert a failed tool test into a pass.</p>
+<h2>Apply to the existing audit build 2.1</h2>
+<ol>
+<li>Stop Kowalski normally in Terminal A with <strong>Ctrl+C</strong>. Wait for the process to exit. Do not repeatedly submit a Claude launch against the failed session.</li>
+<li>Extract <code>Kowalski_Token_Count_Fix_2_2.zip</code> into Downloads. It contains <code>Kowalski_Token_Count_Fix_2_2/apply_update.py</code>.</li>
+<li>Run:</li>
+</ol>
+<pre><code class="language-bash">&quot;$HOME/LocalAI/kowalski-unified/env/bin/python&quot; &quot;$HOME/Downloads/Kowalski_Token_Count_Fix_2_2/apply_update.py&quot; &quot;$HOME/LocalAI/kowalski-unified&quot;
+</code></pre>
+<p>The updater requires the previously delivered 2.1 source hashes, backs up replaced files, preserves the common configuration and refuses unrecognized local edits. A running session holding the lifecycle lock prevents the update. The downloaded checkpoint and runtime environment remain outside the patch. Nothing invokes pip, sudo, or a model download. Repeat application is safe when all payload files already match.</p>
+<p>Do not overwrite your customized <code>llmstack_config.json</code> with the default from a full source ZIP. The patch never includes it.</p>
+<h2>Check the actual local tokenizer before generating</h2>
+<p>From Terminal B or the now-idle Terminal A:</p>
+<pre><code class="language-bash">cd &quot;$HOME/LocalAI/kowalski-unified&quot; &amp;&amp;
+env/bin/python -m llmstack.tools.check_bonsai_tokens
+</code></pre>
+<p>This reads the Bonsai path and runtime from <code>llmstack_config.json</code>. Inside that existing native environment it loads <strong>only tokenizer assets</strong>, and invokes the installed MLX-LM tokenization method for three synthetic inputs: readiness, a tool request and a tool-result history. It creates no generation thread, loads no model weights, calls no external tool and submits no HTTP inference. It does import the installed runtime's tokenizer/server modules; it does not load the checkpoint's custom model Python or enable remote-code trust for tokenization.</p>
+<p>A successful diagnostic prints <code>&quot;passed&quot;: true</code>, and for each case <code>&quot;native_tokens_match&quot;: true</code>. It also shows <code>legacy_len_result</code>, <code>default_result_type</code>, <code>input_tokens</code> and <code>native_input_tokens</code>. Those are real local values, not hard-coded counts. A dictionary-shaped default may show two fields; the fixed and native counts must match. The diagnostic compares complete token-ID sequences, not just lengths.</p>
+<p><strong>Stop if it fails.</strong> Preserve its message. Do not increase <code>token_margin</code>, change trust flags or reinstall MLX to hide a remaining mismatch. This diagnostic is intentionally limited to the pinned MLX-LM 0.31.3 path. It does not prove model tool capability or set the startup gate.</p>
+<h2>Restart normally and rerun the real gate</h2>
+<p>In Terminal A:</p>
+<pre><code class="language-bash">bash bin/launch_kowalski.bash
+</code></pre>
+<p>Wait for the fresh session's <strong>READY</strong> state and <strong>Tool gate PASS</strong>. Startup must still complete a real answer, structured tool call and synthetic tool-result round trip. The previous failed session is not repaired in place or marked successful.</p>
+<p>In Terminal B:</p>
+<pre><code class="language-bash">cd &quot;$HOME/LocalAI/kowalski-unified&quot; &amp;&amp;
+bash bin/kowalski.bash dashboard --verify --json
+</code></pre>
+<p>After verification succeeds:</p>
+<pre><code class="language-bash">bash bin/launch_claude.bash
+</code></pre>
+<p>The fresh session record identifies <code>controller_revision: 2.2-token-count</code>. Errors, if any, now include both count values. A later rejection for tool content, context size or another cause remains a separate failure to investigate, not a reason to bypass the gate.</p>
+<h2>Validation actually performed</h2>
+<p><strong>235 model-free tests passed:</strong> 97 core/selected regression tests, 26 unified lifecycle tests, 73 previous backend/dashboard audit tests and 39 new token-counter/diagnostic regressions. The new tests reproduce the Transformers 5 dictionary return shape, check tools/history/template options, pass a synthetic complete startup round trip with correct counts, retain rejection of genuinely divergent counts and oversized prompts, and render the error at 80-, 100- and 160-column widths.</p>
+<p>Tokenizer IDs and model replies in these new tests are explicitly synthetic. Transformers/tokenizer model assets and MLX are unavailable in this test container, so no actual Bonsai tokenizer, Metal inference, live Claude Code or model benchmark ran here. The read-only command above performs the actual tokenizer/server parity check on the user's Mac; real startup then tests the model.</p>
+<p>Eight separate overlay-updater tests also passed, covering configuration preservation, backups/idempotence, running-session refusal, local edits, corrupt payloads, symlinks, rollback and unsafe paths.</p>
+<p>The existing legacy full-suite limitation remains: optional <code>watchdog</code> modules are not included in the executed managed-workflow test selection. No historical full-suite success is inferred from the 235 count.</p>
+<p>Executed transcripts are under <code>validation/token-count/</code>. The source update receipt is <code>TOKEN-COUNT-UPDATE.sha256</code>; the original full-distribution manifest is retained unchanged by the overlay and is historical for replaced files.</p>
+</main></html>

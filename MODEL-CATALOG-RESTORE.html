@@ -1,0 +1,62 @@
+<!doctype html><meta charset="utf-8"><style>body{max-width:1000px;margin:40px auto;padding:0 24px;font:18px/1.65 system-ui;color:#223;background:#fff}code,pre{font-family:ui-monospace,monospace}pre{background:#f4f6f8;padding:16px;overflow:auto}h2{margin-top:2em;border-top:1px solid #ddd;padding-top:1em}</style><body><h1>Kowalski 2.13 — restore the original model catalog</h1>
+
+<p>This revision restores the model registry from the verified July 2026 Kowalski <code>llmstack_config.json</code> while retaining the two later compact candidates.</p>
+
+<p>The restored official aliases are:</p>
+
+<p>• `dflash-qwen27b-dense` — `mlx-community/Qwen3.6-27B-4bit` + `z-lab/Qwen3.6-27B-DFlash`</p>
+<p>• `dflash-ornith35b-moe` — `mlx-community/Ornith-1.0-35B-4bit` + `z-lab/Qwen3.6-35B-A3B-DFlash`</p>
+<p>• `dflash-qwen35b-moe` — `mlx-community/Qwen3.6-35B-A3B-4bit` + `z-lab/Qwen3.6-35B-A3B-DFlash`</p>
+<p>• `dflash-gemma4-12b` — `mlx-community/gemma-4-12B-it-4bit` + `z-lab/gemma4-12B-it-DFlash`</p>
+<p>• `mlx-gemma4-12b` — `mlx-community/gemma-4-12b-coder-fable5-composer2.5-4bit`</p>
+<p>• `mlx-ornith35b` — `mlx-community/Ornith-1.0-35B-4bit`</p>
+<p>• `turboquant-qwen35b-moe` — `manjunathshiva/Qwen3.6-35B-A3B-tq3-g32`</p>
+
+<p>The compact candidates remain:</p>
+
+<p>• `bonsai-ternary`</p>
+<p>• `qwen38-iq2s`</p>
+
+<p>No Empero model is present in this revision.</p>
+
+<h2>Why the catalog changed</h2>
+
+<p>The earlier managed integration reduced the persistent registry to the two compact models. That was too destructive: the original framework was explicitly multi-backend and already contained Qwen3.6-35B-A3B, Qwen3.6-27B, Ornith, Gemma and TurboQuant entries. 2.13 restores those aliases rather than replacing them with new names or variants.</p>
+
+<p>In particular, <code>dflash-qwen35b-moe</code> is restored to the original <code>mlx-community/Qwen3.6-35B-A3B-4bit</code>; it is not the later OptiQ replacement that appeared in an intermediate default registry.</p>
+
+<h2>Local-only behavior in managed mode</h2>
+
+<p>The original catalog uses Hugging Face repository IDs. Managed 2.13 keeps those IDs in <code>llmstack_config.json</code>, but it does **not** download a model at startup. When one of the restored aliases is selected, Kowalski resolves the repository ID against the local Hugging Face cache. If the required target or DFlash draft is absent, preflight fails with an explicit message.</p>
+
+<p>Likewise, Kowalski does not install or upgrade DFlash, MLX-LM or TurboQuant automatically. For a restored backend it tries, in order:</p>
+
+<p>1. <code>models.&lt;alias&gt;.runtime_python</code> when explicitly configured;</p>
+<p>2. <code>KOWALSKI_LEGACY_RUNTIME_PYTHON</code> when explicitly exported;</p>
+<p>3. the current Kowalski Python when it already contains the required backend;</p>
+<p>4. the repository <code>env/bin/python</code>;</p>
+<p>5. the original documented <code>~/local-llm-workspace/env/bin/python</code>.</p>
+
+<p>Every candidate is checked for the actual backend before it is used. If none is compatible, preflight stops and asks for an explicit <code>runtime_python</code> path.</p>
+
+<h2>Restore an existing 2.12 installation</h2>
+
+<p>The 2.13 update merges only missing original aliases into <code>models</code>. It preserves the active model, resource policy, Headroom settings, workflow state, Bonsai approval, Qwen3.8 path and any non-catalog custom models. A conflicting existing alias is not overwritten unless <code>--replace-conflicts</code> is explicitly requested.</p>
+
+<p>After installing 2.13 you can inspect the catalog with:</p>
+
+<pre><code>bash bin/kowalski.bash model list</code></pre>
+
+<p>You can also re-run the catalog comparison without modifying the file:</p>
+
+<pre><code>bash bin/kowalski.bash model restore-official</code></pre>
+
+<p>and apply missing entries deliberately with:</p>
+
+<pre><code>bash bin/kowalski.bash model restore-official --apply</code></pre>
+
+<h2>Resource profiles are separate from the registry</h2>
+
+<p>Restoring a model does not imply that it fits the active memory policy. For example, the original configuration declares <code>dflash-qwen35b-moe</code> with <code>ram_required_gb: 56</code>. A 16-GiB target profile therefore rejects it before startup. Select a 64-GiB resource profile while Kowalski is stopped if you want to run the larger original models.</p>
+
+<p>The two compact entries remain available for the 16-GiB experiments. Model registry restoration and memory-policy selection are deliberately separate operations.</p></body>

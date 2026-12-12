@@ -1,0 +1,34 @@
+[
+  {
+    "viewport": "desktop",
+    "mode": "HTML content loaded in browser; embedded images do not require file access",
+    "embedded_images": [
+      {
+        "loaded": true,
+        "width": 2092
+      },
+      {
+        "loaded": true,
+        "width": 2092
+      }
+    ],
+    "page_errors": [],
+    "page_horizontal_overflow": false
+  },
+  {
+    "viewport": "mobile",
+    "mode": "HTML content loaded in browser; embedded images do not require file access",
+    "embedded_images": [
+      {
+        "loaded": true,
+        "width": 2092
+      },
+      {
+        "loaded": true,
+        "width": 2092
+      }
+    ],
+    "page_errors": [],
+    "page_horizontal_overflow": false
+  }
+]

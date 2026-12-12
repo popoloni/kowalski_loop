@@ -1,0 +1,218 @@
+{
+  "schema_version": 1,
+  "stage": "M2",
+  "milestones": [
+    "M1",
+    "M2"
+  ],
+  "previous_stage": "../M1/stage.json",
+  "progression": "Run this stage only after explicit operator selection. Advance only after independent acceptance of the previous stage; seed the next run from an immutable copy of its accepted product.",
+  "spec": "spec/SPEC.md",
+  "spec_extra": [
+    "spec/maze.txt"
+  ],
+  "canonical_spec": "../../spec/SPEC.md",
+  "canonical_spec_sha256": "c997d9bb0d356798d152caefcf0e41ac7c8759aa27b7a53e58d82f6bdd77f076",
+  "spec_sha256": "43a91dced796296c56f4a098df05a8565a69032e9b561e05ae4746152d524dbe",
+  "maze_sha256": "8a996b264dd7d72144c854dcec2f55928fd8bfcda2a16869857b601a728e57c7",
+  "criteria": [
+    "AC-1.1",
+    "AC-1.2",
+    "AC-1.3",
+    "AC-1.4",
+    "AC-1.5",
+    "AC-1.6",
+    "AC-1.7",
+    "AC-1.8",
+    "AC-1.9",
+    "AC-1.10",
+    "AC-1.11",
+    "AC-1.12",
+    "AC-2.1",
+    "AC-2.2",
+    "AC-2.3",
+    "AC-2.4",
+    "AC-2.5",
+    "AC-2.6",
+    "AC-2.7",
+    "AC-2.8",
+    "AC-2.9",
+    "AC-2.10",
+    "AC-2.11",
+    "AC-2.12"
+  ],
+  "expected_tests": 24,
+  "verifier_scope_arguments": [
+    "--milestones",
+    "M1,M2"
+  ],
+  "upstream": {
+    "repository": "https://github.com/popoloni/loopeng4aiagents",
+    "commit": "cd4baee43c8ce6149dad16d0c0aab8b2bd151f60",
+    "path": "3-loop/examples/example_spark_run",
+    "license": "Apache-2.0"
+  },
+  "source_fragments": [
+    {
+      "id": "3. Architecture constraints",
+      "start_line": 29,
+      "line_count": 9,
+      "sha256": "615c8683bbb8c289fcbb359cb53096a1f1f7ca93580c541dd9c336bc18c1df50"
+    },
+    {
+      "id": "4. Visual identity (original)",
+      "start_line": 39,
+      "line_count": 9,
+      "sha256": "047ee4e37b89b9dd93eebaac5e722d96962745ffda0c9f427bd5977153e808f5"
+    },
+    {
+      "id": "5. World model",
+      "start_line": 49,
+      "line_count": 81,
+      "sha256": "6756a5d38be82e62a1762e95600d9a0b31715af99bd32c0b0daaa936fdb122cb"
+    },
+    {
+      "id": "6.availability",
+      "start_line": 133,
+      "line_count": 1,
+      "sha256": "ace1066fb18c729d50a6af0f4ac52c76bec1518a97b39e0d128fa58cfea67500"
+    },
+    {
+      "id": "6.method.reset(options?)",
+      "start_line": 137,
+      "line_count": 1,
+      "sha256": "5b808a67f50930e9a8c8ea38e748f5988572733204dd57116ecd6288825a14c9"
+    },
+    {
+      "id": "6.method.step(n = 1)",
+      "start_line": 138,
+      "line_count": 1,
+      "sha256": "e102b7b21679d3c815e3b18a15869b500b0c1564132fa7e80f1080269a4168f9"
+    },
+    {
+      "id": "6.method.input(dir)",
+      "start_line": 139,
+      "line_count": 1,
+      "sha256": "5651c488cd90c3548219227b6944598a36b8e0d4185cb57e17240490d2cb9bec"
+    },
+    {
+      "id": "6.method.key(code)",
+      "start_line": 140,
+      "line_count": 1,
+      "sha256": "b9183e5fe0ab91deaa56879710a7ca219aef47f7f219051d6554abd2f05da427"
+    },
+    {
+      "id": "6.method.getState()",
+      "start_line": 141,
+      "line_count": 1,
+      "sha256": "e96da5220c7b8021884511dc1911fb70496692765c80c678b0c3bd766e85daa2"
+    },
+    {
+      "id": "6.method.debug.setPlayer(tileX, tileY, dir)",
+      "start_line": 142,
+      "line_count": 1,
+      "sha256": "198d5ad88a7537010f9519a5665945698960214bddc1fba403b1287f96dee184"
+    },
+    {
+      "id": "6.method.debug.eatBits(n)",
+      "start_line": 145,
+      "line_count": 1,
+      "sha256": "8fb361033c642700440cff8146f16997e1635d02ae9891087895bf02f687f45a"
+    },
+    {
+      "id": "6.method.debug.setScore(n)",
+      "start_line": 146,
+      "line_count": 1,
+      "sha256": "29fab2f5685d6aa9a6c5a581aede07ff4a395ec3832cb4c30b4d0197e2caf546"
+    },
+    {
+      "id": "6.method.debug.setFlags(flags)",
+      "start_line": 147,
+      "line_count": 1,
+      "sha256": "53a16373bc45a7f274dbf121bc0f0ab395d25cc2b666d7a062995cd1cffd8d1a"
+    },
+    {
+      "id": "6.state-and-field-types",
+      "start_line": 150,
+      "line_count": 29,
+      "sha256": "4499adee342bf1aa0e1faf70333fa9672b0b7546f515525fdf16960e7e0f4f17"
+    },
+    {
+      "id": "7.1.phase.title",
+      "start_line": 186,
+      "line_count": 1,
+      "sha256": "7fe60b9a455821f596bf7ee70cecd655304463ee9b300be426ed1e79318315dd"
+    },
+    {
+      "id": "7.1.phase.ready",
+      "start_line": 187,
+      "line_count": 1,
+      "sha256": "a1c1c4f7b7a8111a705dc1652bb86b432e10f9f4e1a2dad4aa767140c1b4e96a"
+    },
+    {
+      "id": "7.1.phase.playing",
+      "start_line": 188,
+      "line_count": 1,
+      "sha256": "f3b04d7bb3e0fcad2d289facf1c6472e386b51519306e3d0cd735eec4fb85b32"
+    },
+    {
+      "id": "7.1.phase.levelComplete",
+      "start_line": 191,
+      "line_count": 1,
+      "sha256": "0e9b83471573f464c9e4100e58d2483dc32e63d4238e64ac33be025e7b270bd5"
+    },
+    {
+      "id": "7.2 Collecting",
+      "start_line": 196,
+      "line_count": 5,
+      "sha256": "03ed0bff7e1e478560b2abd1a3a29b53b345faa4b453af5c3d4fa438ac8b5597"
+    },
+    {
+      "id": "8.1 Speeds (tiles per second)",
+      "start_line": 288,
+      "line_count": 9,
+      "sha256": "dff4d7840da838dd693f3638cf3983291d49fa96d98091210d25fd494abae963"
+    },
+    {
+      "id": "9.1 Page and DOM contract",
+      "start_line": 337,
+      "line_count": 20,
+      "sha256": "f57b491de3def3151e01d52ff17164ef75e7036775deafbc80ea3a6c544e9c2a"
+    },
+    {
+      "id": "10.N1",
+      "start_line": 383,
+      "line_count": 1,
+      "sha256": "f209546a286ec29c04d12905cda8a01e94b0b7938c3e1798836bda0efa71636e"
+    },
+    {
+      "id": "10.N3",
+      "start_line": 385,
+      "line_count": 1,
+      "sha256": "d2d932f07cfae38644df8171439c1997a6bcd9fd6610a3f49973e2c067e64b3d"
+    },
+    {
+      "id": "10.N4",
+      "start_line": 386,
+      "line_count": 1,
+      "sha256": "d66d0a392fd4886c951e174a30bd07015130d447b8c891c0b681bc9cd3bae4aa"
+    },
+    {
+      "id": "M1 — Foundation",
+      "start_line": 393,
+      "line_count": 14,
+      "sha256": "a2006d29fa94cb3d3b20aa85a48a8f69bc22af814cf0a5fc4897fa6f6e47df67"
+    },
+    {
+      "id": "M2 — Spark",
+      "start_line": 408,
+      "line_count": 14,
+      "sha256": "b8fa2da9c7ef253c6bca792cdf0e7181b4f090d497ca3a0ff0cbca5c9c8e1f83"
+    }
+  ],
+  "notes": [
+    "No game implementation or seed code is supplied.",
+    "Normative source fragments and acceptance criteria are copied verbatim. Stage-boundary prose schedules effects without changing numeric values or verifier criteria.",
+    "Browser/pixel evidence is automated; human visual/playability review remains separate."
+  ]
+}

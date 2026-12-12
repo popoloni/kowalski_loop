@@ -1,0 +1,882 @@
+{
+  "scope": "Replay of user-supplied historical response schemas; no new model inference. Home paths replaced with $HOME; token/timing fields unchanged.",
+  "source_archive_sha256": "0856bf466702f953dcc05a0fe1ed278917cd2d450a7fc12a529745de137f78ca",
+  "records": [
+    {
+      "source": "logs/ternary-smoke.jsonl",
+      "source_line": 1,
+      "source_sha256": "0666c9872351e5fe03215b41b4583d48de077ed66061b5238ffb8ca70b8abc9d",
+      "profile": "bonsai-ternary",
+      "case": "json_contract",
+      "request": {
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Return only a JSON object with exactly order_id, owner and amount_eur. Use this record, not outside knowledge: order_id=ORD-27A9; owner=Mira; amount_eur=2400. amount_eur must be a number. No Markdown or explanation."
+          }
+        ],
+        "stream": false,
+        "max_tokens": 512,
+        "temperature": 0.7
+      },
+      "response": {
+        "id": "chatcmpl-5f6306af-486a-43a9-99c5-6e45f0607fd2",
+        "system_fingerprint": "0.31.3-0.32.0-macOS-26.5.1-arm64-arm-64bit-applegpu_g14s",
+        "object": "chat.completion",
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "created": 1791235207,
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "{\"order_id\":\"ORD-27A9\",\"owner\":\"Mira\",\"amount_eur\":2400}"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 72,
+          "completion_tokens": 26,
+          "total_tokens": 98,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "historical_wall_seconds": 4.111116416999721
+    },
+    {
+      "source": "logs/ternary-smoke.jsonl",
+      "source_line": 2,
+      "source_sha256": "0666c9872351e5fe03215b41b4583d48de077ed66061b5238ffb8ca70b8abc9d",
+      "profile": "bonsai-ternary",
+      "case": "literal_recall",
+      "request": {
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Synthetic lab data: the obsolete code is copper-slate-12; the current approved code is harbor-mint-47. Return ONLY the current approved code."
+          }
+        ],
+        "stream": false,
+        "max_tokens": 512,
+        "temperature": 0.7
+      },
+      "response": {
+        "id": "chatcmpl-a977a4d5-845c-401f-8ca0-3ebdba646336",
+        "system_fingerprint": "0.31.3-0.32.0-macOS-26.5.1-arm64-arm-64bit-applegpu_g14s",
+        "object": "chat.completion",
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "created": 1791235211,
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "harbor-mint-47"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 47,
+          "completion_tokens": 8,
+          "total_tokens": 55,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "historical_wall_seconds": 1.8758480830001645
+    },
+    {
+      "source": "logs/ternary-smoke.jsonl",
+      "source_line": 3,
+      "source_sha256": "0666c9872351e5fe03215b41b4583d48de077ed66061b5238ffb8ca70b8abc9d",
+      "profile": "bonsai-ternary",
+      "case": "json_contract",
+      "request": {
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Return only a JSON object with exactly order_id, owner and amount_eur. Use this record, not outside knowledge: order_id=ORD-27A9; owner=Mira; amount_eur=2400. amount_eur must be a number. No Markdown or explanation."
+          }
+        ],
+        "stream": false,
+        "max_tokens": 512,
+        "temperature": 0.7
+      },
+      "response": {
+        "id": "chatcmpl-79e0999c-044e-4bc2-a769-53f907ddba2d",
+        "system_fingerprint": "0.31.3-0.32.0-macOS-26.5.1-arm64-arm-64bit-applegpu_g14s",
+        "object": "chat.completion",
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "created": 1791235213,
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "{\"order_id\":\"ORD-27A9\",\"owner\":\"Mira\",\"amount_eur\":2400}"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 72,
+          "completion_tokens": 26,
+          "total_tokens": 98,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "historical_wall_seconds": 3.4694969579995814
+    },
+    {
+      "source": "logs/ternary-smoke.jsonl",
+      "source_line": 4,
+      "source_sha256": "0666c9872351e5fe03215b41b4583d48de077ed66061b5238ffb8ca70b8abc9d",
+      "profile": "bonsai-ternary",
+      "case": "literal_recall",
+      "request": {
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Synthetic lab data: the obsolete code is copper-slate-12; the current approved code is harbor-mint-47. Return ONLY the current approved code."
+          }
+        ],
+        "stream": false,
+        "max_tokens": 512,
+        "temperature": 0.7
+      },
+      "response": {
+        "id": "chatcmpl-e9392579-1d88-4f15-aab1-e7c87f78d1f5",
+        "system_fingerprint": "0.31.3-0.32.0-macOS-26.5.1-arm64-arm-64bit-applegpu_g14s",
+        "object": "chat.completion",
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "created": 1791235216,
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "harbor-mint-47"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 47,
+          "completion_tokens": 8,
+          "total_tokens": 55,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "historical_wall_seconds": 1.675270207999347
+    },
+    {
+      "source": "logs/ternary-smoke.jsonl",
+      "source_line": 5,
+      "source_sha256": "0666c9872351e5fe03215b41b4583d48de077ed66061b5238ffb8ca70b8abc9d",
+      "profile": "bonsai-ternary",
+      "case": "json_contract",
+      "request": {
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Return only a JSON object with exactly order_id, owner and amount_eur. Use this record, not outside knowledge: order_id=ORD-27A9; owner=Mira; amount_eur=2400. amount_eur must be a number. No Markdown or explanation."
+          }
+        ],
+        "stream": false,
+        "max_tokens": 512,
+        "temperature": 0.7
+      },
+      "response": {
+        "id": "chatcmpl-04eed73f-8cf4-4fe5-a515-99c4d6e0ca11",
+        "system_fingerprint": "0.31.3-0.32.0-macOS-26.5.1-arm64-arm-64bit-applegpu_g14s",
+        "object": "chat.completion",
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "created": 1791235218,
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "{\"order_id\":\"ORD-27A9\",\"owner\":\"Mira\",\"amount_eur\":2400}"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 72,
+          "completion_tokens": 26,
+          "total_tokens": 98,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "historical_wall_seconds": 3.5946536249994097
+    },
+    {
+      "source": "logs/ternary-smoke.jsonl",
+      "source_line": 6,
+      "source_sha256": "0666c9872351e5fe03215b41b4583d48de077ed66061b5238ffb8ca70b8abc9d",
+      "profile": "bonsai-ternary",
+      "case": "literal_recall",
+      "request": {
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Synthetic lab data: the obsolete code is copper-slate-12; the current approved code is harbor-mint-47. Return ONLY the current approved code."
+          }
+        ],
+        "stream": false,
+        "max_tokens": 512,
+        "temperature": 0.7
+      },
+      "response": {
+        "id": "chatcmpl-19652552-4aed-4228-8185-8c4e52c621d5",
+        "system_fingerprint": "0.31.3-0.32.0-macOS-26.5.1-arm64-arm-64bit-applegpu_g14s",
+        "object": "chat.completion",
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "created": 1791235221,
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "harbor-mint-47"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 47,
+          "completion_tokens": 8,
+          "total_tokens": 55,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "historical_wall_seconds": 1.6708062079997035
+    },
+    {
+      "source": "logs/ternary-smoke.jsonl",
+      "source_line": 7,
+      "source_sha256": "0666c9872351e5fe03215b41b4583d48de077ed66061b5238ffb8ca70b8abc9d",
+      "profile": "bonsai-ternary",
+      "case": "json_contract",
+      "request": {
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Return only a JSON object with exactly order_id, owner and amount_eur. Use this record, not outside knowledge: order_id=ORD-27A9; owner=Mira; amount_eur=2400. amount_eur must be a number. No Markdown or explanation."
+          }
+        ],
+        "stream": false,
+        "max_tokens": 512,
+        "temperature": 0.7
+      },
+      "response": {
+        "id": "chatcmpl-782a54d9-06a0-4963-8339-76d38b0581bc",
+        "system_fingerprint": "0.31.3-0.32.0-macOS-26.5.1-arm64-arm-64bit-applegpu_g14s",
+        "object": "chat.completion",
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "created": 1791237147,
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "{\"order_id\":\"ORD-27A9\",\"owner\":\"Mira\",\"amount_eur\":2400}"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 72,
+          "completion_tokens": 26,
+          "total_tokens": 98,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "historical_wall_seconds": 3.492938250001316
+    },
+    {
+      "source": "logs/ternary-smoke.jsonl",
+      "source_line": 8,
+      "source_sha256": "0666c9872351e5fe03215b41b4583d48de077ed66061b5238ffb8ca70b8abc9d",
+      "profile": "bonsai-ternary",
+      "case": "literal_recall",
+      "request": {
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Synthetic lab data: the obsolete code is copper-slate-12; the current approved code is harbor-mint-47. Return ONLY the current approved code."
+          }
+        ],
+        "stream": false,
+        "max_tokens": 512,
+        "temperature": 0.7
+      },
+      "response": {
+        "id": "chatcmpl-1ce23745-85d5-46b3-8b6a-210c6f0ca648",
+        "system_fingerprint": "0.31.3-0.32.0-macOS-26.5.1-arm64-arm-64bit-applegpu_g14s",
+        "object": "chat.completion",
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "created": 1791237151,
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "harbor-mint-47"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 47,
+          "completion_tokens": 8,
+          "total_tokens": 55,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "historical_wall_seconds": 1.6849192079989734
+    },
+    {
+      "source": "logs/ternary-smoke.jsonl",
+      "source_line": 9,
+      "source_sha256": "0666c9872351e5fe03215b41b4583d48de077ed66061b5238ffb8ca70b8abc9d",
+      "profile": "bonsai-ternary",
+      "case": "json_contract",
+      "request": {
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Return only a JSON object with exactly order_id, owner and amount_eur. Use this record, not outside knowledge: order_id=ORD-27A9; owner=Mira; amount_eur=2400. amount_eur must be a number. No Markdown or explanation."
+          }
+        ],
+        "stream": false,
+        "max_tokens": 512,
+        "temperature": 0.7
+      },
+      "response": {
+        "id": "chatcmpl-91d9228a-60cb-420a-a528-fe241bb33c65",
+        "system_fingerprint": "0.31.3-0.32.0-macOS-26.5.1-arm64-arm-64bit-applegpu_g14s",
+        "object": "chat.completion",
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "created": 1791237152,
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "{\"order_id\":\"ORD-27A9\",\"owner\":\"Mira\",\"amount_eur\":2400}"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 72,
+          "completion_tokens": 26,
+          "total_tokens": 98,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "historical_wall_seconds": 3.3846365839999635
+    },
+    {
+      "source": "logs/ternary-smoke.jsonl",
+      "source_line": 10,
+      "source_sha256": "0666c9872351e5fe03215b41b4583d48de077ed66061b5238ffb8ca70b8abc9d",
+      "profile": "bonsai-ternary",
+      "case": "literal_recall",
+      "request": {
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Synthetic lab data: the obsolete code is copper-slate-12; the current approved code is harbor-mint-47. Return ONLY the current approved code."
+          }
+        ],
+        "stream": false,
+        "max_tokens": 512,
+        "temperature": 0.7
+      },
+      "response": {
+        "id": "chatcmpl-2ee1339e-ed3a-4c49-aa56-9c83e8d44fd8",
+        "system_fingerprint": "0.31.3-0.32.0-macOS-26.5.1-arm64-arm-64bit-applegpu_g14s",
+        "object": "chat.completion",
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "created": 1791237156,
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "harbor-mint-47"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 47,
+          "completion_tokens": 8,
+          "total_tokens": 55,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "historical_wall_seconds": 1.6546550830007618
+    },
+    {
+      "source": "logs/ternary-smoke.jsonl",
+      "source_line": 11,
+      "source_sha256": "0666c9872351e5fe03215b41b4583d48de077ed66061b5238ffb8ca70b8abc9d",
+      "profile": "bonsai-ternary",
+      "case": "json_contract",
+      "request": {
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Return only a JSON object with exactly order_id, owner and amount_eur. Use this record, not outside knowledge: order_id=ORD-27A9; owner=Mira; amount_eur=2400. amount_eur must be a number. No Markdown or explanation."
+          }
+        ],
+        "stream": false,
+        "max_tokens": 512,
+        "temperature": 0.7
+      },
+      "response": {
+        "id": "chatcmpl-0b4e8410-ddd9-440d-937f-db10ef8cd7f4",
+        "system_fingerprint": "0.31.3-0.32.0-macOS-26.5.1-arm64-arm-64bit-applegpu_g14s",
+        "object": "chat.completion",
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "created": 1791237157,
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "{\"order_id\":\"ORD-27A9\",\"owner\":\"Mira\",\"amount_eur\":2400}"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 72,
+          "completion_tokens": 26,
+          "total_tokens": 98,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "historical_wall_seconds": 3.3809792500014737
+    },
+    {
+      "source": "logs/ternary-smoke.jsonl",
+      "source_line": 12,
+      "source_sha256": "0666c9872351e5fe03215b41b4583d48de077ed66061b5238ffb8ca70b8abc9d",
+      "profile": "bonsai-ternary",
+      "case": "literal_recall",
+      "request": {
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Synthetic lab data: the obsolete code is copper-slate-12; the current approved code is harbor-mint-47. Return ONLY the current approved code."
+          }
+        ],
+        "stream": false,
+        "max_tokens": 512,
+        "temperature": 0.7
+      },
+      "response": {
+        "id": "chatcmpl-fced56d9-4d18-427b-a4a5-e63a40f3d579",
+        "system_fingerprint": "0.31.3-0.32.0-macOS-26.5.1-arm64-arm-64bit-applegpu_g14s",
+        "object": "chat.completion",
+        "model": "$HOME/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+        "created": 1791237161,
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "harbor-mint-47"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 47,
+          "completion_tokens": 8,
+          "total_tokens": 55,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "historical_wall_seconds": 1.5974659170005907
+    },
+    {
+      "source": "logs/qwen38-iq2s-smoke.jsonl",
+      "source_line": 1,
+      "source_sha256": "301145a37f36227754158127f12dde1226c40ff045612d066de90340ba6415fe",
+      "profile": "qwen38-iq2s",
+      "case": "json_contract",
+      "request": {
+        "model": "qwen38-iq2s",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Return only a JSON object with exactly order_id, owner and amount_eur. Use this record, not outside knowledge: order_id=ORD-27A9; owner=Mira; amount_eur=2400. amount_eur must be a number. No Markdown or explanation."
+          }
+        ],
+        "stream": false,
+        "max_tokens": 512,
+        "temperature": 0.7
+      },
+      "response": {
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "{\"order_id\":\"ORD-27A9\",\"owner\":\"Mira\",\"amount_eur\":2400}"
+            }
+          }
+        ],
+        "created": 1791264989,
+        "model": "qwen38-iq2s",
+        "system_fingerprint": "b11429-d81235049",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 26,
+          "prompt_tokens": 72,
+          "total_tokens": 98,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "id": "chatcmpl-EYrvuTfxMaqdWiNEaxA8tfRMSRkZbTBL",
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 72,
+          "prompt_ms": 1979.507,
+          "prompt_per_token_ms": 27.49315277777778,
+          "prompt_per_second": 36.372692796741816,
+          "predicted_n": 26,
+          "predicted_ms": 3020.177,
+          "predicted_per_token_ms": 120.80708,
+          "predicted_per_second": 8.27766054770962
+        }
+      },
+      "historical_wall_seconds": 5.003275333001511
+    },
+    {
+      "source": "logs/qwen38-iq2s-smoke.jsonl",
+      "source_line": 2,
+      "source_sha256": "301145a37f36227754158127f12dde1226c40ff045612d066de90340ba6415fe",
+      "profile": "qwen38-iq2s",
+      "case": "literal_recall",
+      "request": {
+        "model": "qwen38-iq2s",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Synthetic lab data: the obsolete code is copper-slate-12; the current approved code is harbor-mint-47. Return ONLY the current approved code."
+          }
+        ],
+        "stream": false,
+        "max_tokens": 512,
+        "temperature": 0.7
+      },
+      "response": {
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "harbor-mint-47"
+            }
+          }
+        ],
+        "created": 1791264991,
+        "model": "qwen38-iq2s",
+        "system_fingerprint": "b11429-d81235049",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 8,
+          "prompt_tokens": 47,
+          "total_tokens": 55,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "id": "chatcmpl-CtvmExtWMeG3GUIU5mxJngf8zwxu51Tx",
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 47,
+          "prompt_ms": 1161.985,
+          "prompt_per_token_ms": 24.723085106382978,
+          "prompt_per_second": 40.44802643751856,
+          "predicted_n": 8,
+          "predicted_ms": 874.805,
+          "predicted_per_token_ms": 124.97214285714286,
+          "predicted_per_second": 8.001783254553873
+        }
+      },
+      "historical_wall_seconds": 2.0803222079994157
+    },
+    {
+      "source": "logs/qwen38-iq2s-smoke.jsonl",
+      "source_line": 3,
+      "source_sha256": "301145a37f36227754158127f12dde1226c40ff045612d066de90340ba6415fe",
+      "profile": "qwen38-iq2s",
+      "case": "json_contract",
+      "request": {
+        "model": "qwen38-iq2s",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Return only a JSON object with exactly order_id, owner and amount_eur. Use this record, not outside knowledge: order_id=ORD-27A9; owner=Mira; amount_eur=2400. amount_eur must be a number. No Markdown or explanation."
+          }
+        ],
+        "stream": false,
+        "max_tokens": 512,
+        "temperature": 0.7
+      },
+      "response": {
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "{\"order_id\":\"ORD-27A9\",\"owner\":\"Mira\",\"amount_eur\":2400}"
+            }
+          }
+        ],
+        "created": 1791264995,
+        "model": "qwen38-iq2s",
+        "system_fingerprint": "b11429-d81235049",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 26,
+          "prompt_tokens": 72,
+          "total_tokens": 98,
+          "prompt_tokens_details": {
+            "cached_tokens": 68
+          }
+        },
+        "id": "chatcmpl-5nlL8m6DzfOPaSDqImOlZQo0SFnX1IVx",
+        "timings": {
+          "cache_n": 68,
+          "prompt_n": 4,
+          "prompt_ms": 385.914,
+          "prompt_per_token_ms": 96.4785,
+          "prompt_per_second": 10.365003601838753,
+          "predicted_n": 26,
+          "predicted_ms": 3100.247,
+          "predicted_per_token_ms": 124.00988,
+          "predicted_per_second": 8.063873620392183
+        }
+      },
+      "historical_wall_seconds": 3.5247604159994808
+    },
+    {
+      "source": "logs/qwen38-iq2s-smoke.jsonl",
+      "source_line": 4,
+      "source_sha256": "301145a37f36227754158127f12dde1226c40ff045612d066de90340ba6415fe",
+      "profile": "qwen38-iq2s",
+      "case": "literal_recall",
+      "request": {
+        "model": "qwen38-iq2s",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Synthetic lab data: the obsolete code is copper-slate-12; the current approved code is harbor-mint-47. Return ONLY the current approved code."
+          }
+        ],
+        "stream": false,
+        "max_tokens": 512,
+        "temperature": 0.7
+      },
+      "response": {
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "harbor-mint-47"
+            }
+          }
+        ],
+        "created": 1791264996,
+        "model": "qwen38-iq2s",
+        "system_fingerprint": "b11429-d81235049",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 8,
+          "prompt_tokens": 47,
+          "total_tokens": 55,
+          "prompt_tokens_details": {
+            "cached_tokens": 43
+          }
+        },
+        "id": "chatcmpl-CFJEhBrjer25gwOKPdoIyz2OiiievYJL",
+        "timings": {
+          "cache_n": 43,
+          "prompt_n": 4,
+          "prompt_ms": 405.047,
+          "prompt_per_token_ms": 101.26175,
+          "prompt_per_second": 9.875397176130177,
+          "predicted_n": 8,
+          "predicted_ms": 782.177,
+          "predicted_per_token_ms": 111.73957142857144,
+          "predicted_per_second": 8.949381022453997
+        }
+      },
+      "historical_wall_seconds": 1.2030681670003105
+    },
+    {
+      "source": "logs/qwen38-iq2s-smoke.jsonl",
+      "source_line": 5,
+      "source_sha256": "301145a37f36227754158127f12dde1226c40ff045612d066de90340ba6415fe",
+      "profile": "qwen38-iq2s",
+      "case": "json_contract",
+      "request": {
+        "model": "qwen38-iq2s",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Return only a JSON object with exactly order_id, owner and amount_eur. Use this record, not outside knowledge: order_id=ORD-27A9; owner=Mira; amount_eur=2400. amount_eur must be a number. No Markdown or explanation."
+          }
+        ],
+        "stream": false,
+        "max_tokens": 512,
+        "temperature": 0.7
+      },
+      "response": {
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "{\"order_id\":\"ORD-27A9\",\"owner\":\"Mira\",\"amount_eur\":2400}"
+            }
+          }
+        ],
+        "created": 1791265000,
+        "model": "qwen38-iq2s",
+        "system_fingerprint": "b11429-d81235049",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 26,
+          "prompt_tokens": 72,
+          "total_tokens": 98,
+          "prompt_tokens_details": {
+            "cached_tokens": 68
+          }
+        },
+        "id": "chatcmpl-4fGsMG79r7EPFqCxMQEIFWC6yCFuggdm",
+        "timings": {
+          "cache_n": 68,
+          "prompt_n": 4,
+          "prompt_ms": 501.363,
+          "prompt_per_token_ms": 125.34075,
+          "prompt_per_second": 7.978251286991661,
+          "predicted_n": 26,
+          "predicted_ms": 3154.933,
+          "predicted_per_token_ms": 126.19732,
+          "predicted_per_second": 7.924098546625237
+        }
+      },
+      "historical_wall_seconds": 3.6714108339983795
+    },
+    {
+      "source": "logs/qwen38-iq2s-smoke.jsonl",
+      "source_line": 6,
+      "source_sha256": "301145a37f36227754158127f12dde1226c40ff045612d066de90340ba6415fe",
+      "profile": "qwen38-iq2s",
+      "case": "literal_recall",
+      "request": {
+        "model": "qwen38-iq2s",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Synthetic lab data: the obsolete code is copper-slate-12; the current approved code is harbor-mint-47. Return ONLY the current approved code."
+          }
+        ],
+        "stream": false,
+        "max_tokens": 512,
+        "temperature": 0.7
+      },
+      "response": {
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "harbor-mint-47"
+            }
+          }
+        ],
+        "created": 1791265001,
+        "model": "qwen38-iq2s",
+        "system_fingerprint": "b11429-d81235049",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 8,
+          "prompt_tokens": 47,
+          "total_tokens": 55,
+          "prompt_tokens_details": {
+            "cached_tokens": 43
+          }
+        },
+        "id": "chatcmpl-YmyIJDOvSudOS6gE2ULUUXOPJgUwOWtw",
+        "timings": {
+          "cache_n": 43,
+          "prompt_n": 4,
+          "prompt_ms": 403.48,
+          "prompt_per_token_ms": 100.87,
+          "prompt_per_second": 9.913750371765639,
+          "predicted_n": 8,
+          "predicted_ms": 740.068,
+          "predicted_per_token_ms": 105.724,
+          "predicted_per_second": 9.458590291702924
+        }
+      },
+      "historical_wall_seconds": 1.1599255420005647
+    }
+  ]
+}

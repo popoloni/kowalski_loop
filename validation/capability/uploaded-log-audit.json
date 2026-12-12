@@ -1,0 +1,12 @@
+{
+  "source_name": "kowalski-c85e82f620b54e58a51ad568cf88a9c5.jsonl",
+  "sha256": "b0bb161a1921e4f60a31589b6a7b3cfb6e13aba9914e698572b3c55b2caee96d",
+  "physical_lines": 26,
+  "successful_startup_responses": 3,
+  "tool_gate_passed": true,
+  "separate_output_schema_rejections": 1,
+  "tokenizer_errors": 8,
+  "all_tokenizer_errors_before_inference": true,
+  "root_exception": "jinja2.exceptions.TemplateError: System message must be at the beginning.",
+  "limitation": "Request content and late-system role positions are not in this telemetry. No model or live Claude test was run here."
+}

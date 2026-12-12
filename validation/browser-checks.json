@@ -1,0 +1,15 @@
+{
+  "browser": "system Chromium via Playwright set_content (container blocks file URL navigation)",
+  "desktop_px": [
+    1440,
+    1080
+  ],
+  "mobile_px": [
+    390,
+    844
+  ],
+  "quickstart_copy_buttons": 21,
+  "page_errors": [],
+  "mobile_document_horizontal_overflow": false,
+  "dashboard_data": "real synthetic session; not Mac/model performance"
+}

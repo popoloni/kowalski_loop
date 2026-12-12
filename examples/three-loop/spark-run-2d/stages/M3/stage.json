@@ -1,0 +1,236 @@
+{
+  "schema_version": 1,
+  "stage": "M3",
+  "milestones": [
+    "M1",
+    "M2",
+    "M3"
+  ],
+  "previous_stage": "../M2/stage.json",
+  "progression": "Run this stage only after explicit operator selection. Advance only after independent acceptance of the previous stage; seed the next run from an immutable copy of its accepted product.",
+  "spec": "spec/SPEC.md",
+  "spec_extra": [
+    "spec/maze.txt"
+  ],
+  "canonical_spec": "../../spec/SPEC.md",
+  "canonical_spec_sha256": "c997d9bb0d356798d152caefcf0e41ac7c8759aa27b7a53e58d82f6bdd77f076",
+  "spec_sha256": "b17c56c8e58312cf628cca7843bbdc9d0be6a5a7c2e7297e5450fad11ef53d73",
+  "maze_sha256": "8a996b264dd7d72144c854dcec2f55928fd8bfcda2a16869857b601a728e57c7",
+  "criteria": [
+    "AC-1.1",
+    "AC-1.2",
+    "AC-1.3",
+    "AC-1.4",
+    "AC-1.5",
+    "AC-1.6",
+    "AC-1.7",
+    "AC-1.8",
+    "AC-1.9",
+    "AC-1.10",
+    "AC-1.11",
+    "AC-1.12",
+    "AC-2.1",
+    "AC-2.2",
+    "AC-2.3",
+    "AC-2.4",
+    "AC-2.5",
+    "AC-2.6",
+    "AC-2.7",
+    "AC-2.8",
+    "AC-2.9",
+    "AC-2.10",
+    "AC-2.11",
+    "AC-2.12",
+    "AC-3.1",
+    "AC-3.2",
+    "AC-3.3",
+    "AC-3.4",
+    "AC-3.5",
+    "AC-3.6",
+    "AC-3.7",
+    "AC-3.8",
+    "AC-3.9",
+    "AC-3.10",
+    "AC-3.11",
+    "AC-3.12",
+    "AC-3.13",
+    "AC-3.14",
+    "AC-3.15",
+    "AC-3.16",
+    "AC-3.17"
+  ],
+  "expected_tests": 41,
+  "verifier_scope_arguments": [
+    "--milestones",
+    "M1,M2,M3"
+  ],
+  "upstream": {
+    "repository": "https://github.com/popoloni/loopeng4aiagents",
+    "commit": "cd4baee43c8ce6149dad16d0c0aab8b2bd151f60",
+    "path": "3-loop/examples/example_spark_run",
+    "license": "Apache-2.0"
+  },
+  "source_fragments": [
+    {
+      "id": "3. Architecture constraints",
+      "start_line": 29,
+      "line_count": 9,
+      "sha256": "615c8683bbb8c289fcbb359cb53096a1f1f7ca93580c541dd9c336bc18c1df50"
+    },
+    {
+      "id": "4. Visual identity (original)",
+      "start_line": 39,
+      "line_count": 9,
+      "sha256": "047ee4e37b89b9dd93eebaac5e722d96962745ffda0c9f427bd5977153e808f5"
+    },
+    {
+      "id": "5. World model",
+      "start_line": 49,
+      "line_count": 81,
+      "sha256": "6756a5d38be82e62a1762e95600d9a0b31715af99bd32c0b0daaa936fdb122cb"
+    },
+    {
+      "id": "6. Test hook contract",
+      "start_line": 131,
+      "line_count": 48,
+      "sha256": "1f08c234a7f096acce4ebabd4e6137f4df349b4e961d739f086abf7efa831136"
+    },
+    {
+      "id": "7.1.phase.title",
+      "start_line": 186,
+      "line_count": 1,
+      "sha256": "7fe60b9a455821f596bf7ee70cecd655304463ee9b300be426ed1e79318315dd"
+    },
+    {
+      "id": "7.1.phase.ready",
+      "start_line": 187,
+      "line_count": 1,
+      "sha256": "a1c1c4f7b7a8111a705dc1652bb86b432e10f9f4e1a2dad4aa767140c1b4e96a"
+    },
+    {
+      "id": "7.1.phase.playing",
+      "start_line": 188,
+      "line_count": 1,
+      "sha256": "f3b04d7bb3e0fcad2d289facf1c6472e386b51519306e3d0cd735eec4fb85b32"
+    },
+    {
+      "id": "7.1.phase.dying",
+      "start_line": 190,
+      "line_count": 1,
+      "sha256": "aa4a829de2085f2ff49c1d8316a70faaf074a5bcd4fdc4321ce5cd2af8aa71e3"
+    },
+    {
+      "id": "7.1.phase.levelComplete",
+      "start_line": 191,
+      "line_count": 1,
+      "sha256": "0e9b83471573f464c9e4100e58d2483dc32e63d4238e64ac33be025e7b270bd5"
+    },
+    {
+      "id": "7.1.phase.gameOver",
+      "start_line": 192,
+      "line_count": 1,
+      "sha256": "5a19a8a3f8625b467e92c4a4977633492cb9f556252bbb01d27b8142c1e4805f"
+    },
+    {
+      "id": "7.2 Collecting",
+      "start_line": 196,
+      "line_count": 5,
+      "sha256": "03ed0bff7e1e478560b2abd1a3a29b53b345faa4b453af5c3d4fa438ac8b5597"
+    },
+    {
+      "id": "7.3 Drone states and the dock",
+      "start_line": 202,
+      "line_count": 17,
+      "sha256": "8418fe7221e205369441bc96b86a05275c2fbbbcb0e53d3cecb936e6dfa56e25"
+    },
+    {
+      "id": "7.4 Targets",
+      "start_line": 220,
+      "line_count": 12,
+      "sha256": "218968d18f09d521ed6fee00ac5da8ae639a4a30a5a01e51ef4af535cb8ded80"
+    },
+    {
+      "id": "7.5 Drone decision rule",
+      "start_line": 233,
+      "line_count": 12,
+      "sha256": "7128d7c7c8a47515a0d344c77afa5f55aef3c494ba23128f6d65a02fa630de06"
+    },
+    {
+      "id": "7.6 Mode schedule",
+      "start_line": 246,
+      "line_count": 5,
+      "sha256": "6c5e52439c437ddd3762db57ed901151d265949bdcee7158843cdabfc4dbe00f"
+    },
+    {
+      "id": "7.7 Collisions",
+      "start_line": 252,
+      "line_count": 9,
+      "sha256": "125090fc0aa0fa203430e7ebc9bf148fc994150bfd9aabb3f99550a0d2fc88c6"
+    },
+    {
+      "id": "8.1 Speeds (tiles per second)",
+      "start_line": 288,
+      "line_count": 9,
+      "sha256": "dff4d7840da838dd693f3638cf3983291d49fa96d98091210d25fd494abae963"
+    },
+    {
+      "id": "8.2 Mode schedule (seconds; 60 ticks per second)",
+      "start_line": 298,
+      "line_count": 7,
+      "sha256": "dc84faf01a0f31a7182e78f7b9302b6e106d840b5d3e77d850a862db779ff35a"
+    },
+    {
+      "id": "8.4 Release thresholds (`bitsEaten`)",
+      "start_line": 312,
+      "line_count": 7,
+      "sha256": "f9adf95ccc363b8e07913d8acb1bd619d57b14a47990996c24593b2e58bd2989"
+    },
+    {
+      "id": "9.1 Page and DOM contract",
+      "start_line": 337,
+      "line_count": 20,
+      "sha256": "f57b491de3def3151e01d52ff17164ef75e7036775deafbc80ea3a6c544e9c2a"
+    },
+    {
+      "id": "10.N1",
+      "start_line": 383,
+      "line_count": 1,
+      "sha256": "f209546a286ec29c04d12905cda8a01e94b0b7938c3e1798836bda0efa71636e"
+    },
+    {
+      "id": "10.N3",
+      "start_line": 385,
+      "line_count": 1,
+      "sha256": "d2d932f07cfae38644df8171439c1997a6bcd9fd6610a3f49973e2c067e64b3d"
+    },
+    {
+      "id": "10.N4",
+      "start_line": 386,
+      "line_count": 1,
+      "sha256": "d66d0a392fd4886c951e174a30bd07015130d447b8c891c0b681bc9cd3bae4aa"
+    },
+    {
+      "id": "M1 — Foundation",
+      "start_line": 393,
+      "line_count": 14,
+      "sha256": "a2006d29fa94cb3d3b20aa85a48a8f69bc22af814cf0a5fc4897fa6f6e47df67"
+    },
+    {
+      "id": "M2 — Spark",
+      "start_line": 408,
+      "line_count": 14,
+      "sha256": "b8fa2da9c7ef253c6bca792cdf0e7181b4f090d497ca3a0ff0cbca5c9c8e1f83"
+    },
+    {
+      "id": "M3 — Drones",
+      "start_line": 423,
+      "line_count": 19,
+      "sha256": "6b6d101dc44509f1c497a54a4f8f04955cd59e132e72397c4309235526dca39d"
+    }
+  ],
+  "notes": [
+    "No game implementation or seed code is supplied.",
+    "Normative source fragments and acceptance criteria are copied verbatim. Stage-boundary prose schedules effects without changing numeric values or verifier criteria.",
+    "Browser/pixel evidence is automated; human visual/playability review remains separate."
+  ]
+}

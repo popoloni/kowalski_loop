@@ -1,0 +1,43 @@
+{
+  "_note": "Pinned Wordfreq example; the Kowalski runtime supplies model and native budgets. USD fields from reference defaults are not used.",
+  "project": "wordfreq",
+  "context": "wordfreq, a small Python package and command line that count words",
+  "spec": "SPEC.md",
+  "seed": "seed",
+  "verify": {
+    "tests": "hidden_tests",
+    "command": [
+      "{python}",
+      "{unittest_runner}",
+      "--tests",
+      "{tests}",
+      "--out",
+      "{report}"
+    ],
+    "report": "junit",
+    "milestone_from": "(?i)test_(m\\d+)_",
+    "timeout_s": 120
+  },
+  "agent": {
+    "model": "managed-local",
+    "allowed_bash": [],
+    "per_call_budget_usd": 0.5,
+    "per_call_timeout_s": 900,
+    "rules": [
+      "The deliverable is the wordfreq/ package (plus an optional README.md). Use only the Python standard library.",
+      "Use file tools only. The independent verifier runs Python after each attempt. Do not leave scratch files in the workspace."
+    ],
+    "tools": "Read,Write,Edit,Glob"
+  },
+  "budget": {
+    "total_usd": 3.0,
+    "max_attempts_per_milestone": 4
+  },
+  "memory": {
+    "enabled": true,
+    "model": "managed-local",
+    "dream_budget_usd": 0.5,
+    "spec_check": true,
+    "check_budget_usd": 0.3
+  }
+}

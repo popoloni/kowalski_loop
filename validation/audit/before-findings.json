@@ -1,0 +1,84 @@
+[
+  {
+    "id": "response-identity",
+    "observed": "accepted wrong response.model",
+    "expected": "reject wrong identity"
+  },
+  {
+    "id": "malformed-optional-cache",
+    "observed": "AttributeError: 'list' object has no attribute 'get'",
+    "expected": "no telemetry crash"
+  },
+  {
+    "id": "failed-response-evidence",
+    "observed": {
+      "error": "LocalError: Backend selected an unadvertised tool.",
+      "last_event": {
+        "at": "2026-10-07T14:37:28.767601+00:00",
+        "session_id": "audit",
+        "model": "qwen38-iq2s",
+        "config_sha256": "94d4d1b34730379c103f56ba00e28b2b54d1547572516cd97d21d579c420df7b",
+        "event": "request",
+        "status": "error",
+        "http_status": 502,
+        "error": "Backend selected an unadvertised tool.",
+        "submitted": true,
+        "wall_seconds": 0.0021561710000241874
+      },
+      "counters": {
+        "completed": 0,
+        "errors": 1,
+        "truncated": 0,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "cached_tokens": 0,
+        "wall_seconds": 0.0021561710000241874
+      }
+    },
+    "expected": "retain numeric usage/timings/finish and count truncation even on refused tool"
+  },
+  {
+    "id": "invalid-rate",
+    "observed": "inf",
+    "expected": "unavailable"
+  },
+  {
+    "id": "pid-reuse",
+    "observed": "ready",
+    "expected": "manager_missing / not READY"
+  },
+  {
+    "id": "invalid-state",
+    "observed": {
+      "phase": "stopped",
+      "configured_model": "qwen38-iq2s",
+      "config_path": "/tmp/tmpzyzyg5yx/llmstack_config.json",
+      "configured_sha256": "c07c1ad2455193d9972c2a1022da6d709d434ed10c8192c93f77b95cc13b3a2c",
+      "session": [],
+      "requests": [],
+      "refresh_seconds": 0.5,
+      "memory": {
+        "system_total_bytes": 6236880896,
+        "system_available_bytes": 3744006144,
+        "swap_used_bytes": 0,
+        "backend_rss_bytes": null,
+        "gpu_memory_bytes": null,
+        "power_watts": null
+      }
+    },
+    "expected": "state_error not dashboard crash"
+  },
+  {
+    "id": "late-shutdown-update",
+    "observed": "ready",
+    "expected": "stopped"
+  },
+  {
+    "id": "foreign-model-row",
+    "observed": [
+      "qwen38-iq2s",
+      "wrong-other-model"
+    ],
+    "expected": "only configured model and matching config digest"
+  }
+]

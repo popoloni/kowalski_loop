@@ -1,0 +1,307 @@
+{
+  "revision": "2.1-audit",
+  "common_configuration_changed": false,
+  "native_adapter_commands_changed": false,
+  "changed_or_added_files": [
+    {
+      "path": "DASHBOARD-AUDIT.html",
+      "before_sha256": null,
+      "after_sha256": "c216b1e819c60ed262f2cdbad72c5d9d545fb689a868a81956ae8107bd439ca7"
+    },
+    {
+      "path": "DASHBOARD-AUDIT.md",
+      "before_sha256": null,
+      "after_sha256": "d8b41995631ef650859e9c3f5a40f50d29c22696950bbd1a68c4e620c545b565"
+    },
+    {
+      "path": "README.html",
+      "before_sha256": "c6d64ddbd461ecd064013d112cf1b57ec3adc713cbe91281705e3830c174e5c0",
+      "after_sha256": "468735d5cfa5957df5bf02686732e5c643db36b6b30d6e1c90727cf02ff2a52c"
+    },
+    {
+      "path": "README.md",
+      "before_sha256": "feb63738305e7fa12b58089c2bc0e7c31d299bd0630db8001e30772b10ced628",
+      "after_sha256": "ca1593a32ba76af5503e6b034528ebf70b3d329ad777577b77d0d36b6bd97009"
+    },
+    {
+      "path": "START-HERE.html",
+      "before_sha256": "d24c3213d9d6278182f5bddac8a5ae584f247ae0cc2f13076c2d631e140ee771",
+      "after_sha256": "3ff0f556079f25c18794fbad7bfac031b3940694cfea99c20a421394bff2058a"
+    },
+    {
+      "path": "UNIFIED-IMPLEMENTATION.html",
+      "before_sha256": "0b33065ea9831c63826da27d407894e5d0c1acc28717489c8445848dd2854358",
+      "after_sha256": "54f3194cf99a77f586efd6edf66c6ad1ba58a2f7e358eecee0e174e16cde7aa1"
+    },
+    {
+      "path": "UNIFIED-IMPLEMENTATION.md",
+      "before_sha256": "e094d29a6fd5828999e9ec1fa5dfc240da4812e59e2cf6cfcba807a68b2bfde4",
+      "after_sha256": "79d0e6a8ba448256d2840cad7b0ba7ee5906a458ebf59d9fa6dd671fbbd478a7"
+    },
+    {
+      "path": "UNIFIED-QUICKSTART.html",
+      "before_sha256": "d24c3213d9d6278182f5bddac8a5ae584f247ae0cc2f13076c2d631e140ee771",
+      "after_sha256": "3ff0f556079f25c18794fbad7bfac031b3940694cfea99c20a421394bff2058a"
+    },
+    {
+      "path": "UNIFIED-QUICKSTART.md",
+      "before_sha256": "0b9d6938eb63e6f576f46753255399330c1477b4e6bd7a02716e0c79fb6cd0c9",
+      "after_sha256": "83e4d85704f45b371b5f035ee699cd4d3f54437b74812a240db40e4875cbc7b7"
+    },
+    {
+      "path": "UNIFIED-VALIDATION.html",
+      "before_sha256": "2edd3478ef5551262e0dd99c3c8bc2bfc7688ee019c85d5cd320d7f9a5eece18",
+      "after_sha256": "941d273130a3bc8cca0630b20cd1ffda45f4ec3f0d9f4972d18a88914ad7ba99"
+    },
+    {
+      "path": "UNIFIED-VALIDATION.md",
+      "before_sha256": "2b5e8424548c5b532208a8a66097227183ac946e7594e90c71959793882175f1",
+      "after_sha256": "8ab453970f4bc593106bf0dbb3654e28dee961efafe321da66e0dd6a25e0601e"
+    },
+    {
+      "path": "llmstack/m4/evals.py",
+      "before_sha256": "5ff26ce3c2a9085257880877a96a030a34ed3660a05cfcd5d10fe7f45367d367",
+      "after_sha256": "9d9ca321b7bd29cc9407da10f01463ad83292b9b407d0448546ddb41418d7de4"
+    },
+    {
+      "path": "llmstack/m4/gateway.py",
+      "before_sha256": "f64654bac02078de1c2466be30a963d1905c031d0ee160ce1e5dfaadc82b83df",
+      "after_sha256": "a58c3972c266558bdc085b7a2c2b7708ac9951d2d63f033ab251aa5dcdec8450"
+    },
+    {
+      "path": "llmstack/m4/protocol.py",
+      "before_sha256": "dc070b638b0d7dde5e9252969e464ebd364e9e009e7034eafe3d6e91a25d7a5f",
+      "after_sha256": "e8fde7ceb5f650fd44f34e3144fd64f2ffa4141b77e5bb790b40214e020dee37"
+    },
+    {
+      "path": "llmstack/m4/settings.py",
+      "before_sha256": "76f3497355925fb4689186809faea0e3cdfa9ad5cbdc0756da29f8dbabe9815b",
+      "after_sha256": "6ba4b2bfd2534eed1b4ceb9396a4c09b03555496c2f9fc90d65b1b2c7891ffbe"
+    },
+    {
+      "path": "llmstack/managed_state.py",
+      "before_sha256": "8ce3d1c9bbfc4e2562261ff7fc1d129a18be9f52267ddc0c0eaa1b2e5f1b0aa9",
+      "after_sha256": "8512cfd8f993c347c3a59d4558a7e0fed49c32091361284b5533344d0ee840e7"
+    },
+    {
+      "path": "llmstack/native_metrics.py",
+      "before_sha256": null,
+      "after_sha256": "f71163b44f9eb8023050b2574fd9c691596ac70d2464e0d55a03a2429f4ce1b2"
+    },
+    {
+      "path": "llmstack/tools/dflash_dashboard.py",
+      "before_sha256": "7f8edb2b7d9159edfa95b51395f0c54f07d5585656518dce8130977ee8e45bb1",
+      "after_sha256": "f39e20826094d186082948a1570c0a799a9fdc2fd0bfc07831666b4b6f188c75"
+    },
+    {
+      "path": "tests/audit/conftest.py",
+      "before_sha256": null,
+      "after_sha256": "dc0d990809e0805f0b8c8f1763c13e0c3fabc43d9782fc423fcb80bb1b0eb92f"
+    },
+    {
+      "path": "tests/audit/fixtures/bonsai-ternary-runtime-help.txt",
+      "before_sha256": null,
+      "after_sha256": "c9498e88c640b4a7b33df78018e1af312c69d1e57d551af8aba85b87720828bf"
+    },
+    {
+      "path": "tests/audit/fixtures/native-response-replay.json",
+      "before_sha256": null,
+      "after_sha256": "ce40bd6a2d02c61cbe07ffe740cdcfbe3157dfc271e8377d720e12df3649b968"
+    },
+    {
+      "path": "tests/audit/fixtures/qwen38-iq2s-runtime-help.txt",
+      "before_sha256": null,
+      "after_sha256": "43dc350bf363bfe3663fb0824673965dce0db004d86b13390454e2d2a1ba39dd"
+    },
+    {
+      "path": "tests/audit/test_backend_dashboard.py",
+      "before_sha256": null,
+      "after_sha256": "99d652efe1a6f28a03a26eb18116f1434617a891da114f97a40e872ce30e48b3"
+    },
+    {
+      "path": "tests/unified/fake_native.py",
+      "before_sha256": "4e23f7dbbaf546288c3ec940f1872711569c63ab5dd9339c86c2d491725e0294",
+      "after_sha256": "773eccc5ba080d40d3afe08466874229422d235e9bb975823a7c8bbb2d5147df"
+    },
+    {
+      "path": "validation/audit/audit-report-desktop.png",
+      "before_sha256": null,
+      "after_sha256": "dc95ff1779627ac0de8734e693bae1cc0924999f1cda459bfc7f1ca6818b0c9d"
+    },
+    {
+      "path": "validation/audit/audit-report-mobile.png",
+      "before_sha256": null,
+      "after_sha256": "6b2898bc81635564d5144921e42d2c5098eacea750ba5c3a5a2be08ad7406bca"
+    },
+    {
+      "path": "validation/audit/before-findings.json",
+      "before_sha256": null,
+      "after_sha256": "6ebc9a0d42167450305bfefc525f0e38f3f9d6c522df7433952853949f8e322d"
+    },
+    {
+      "path": "validation/audit/before-tests.txt",
+      "before_sha256": null,
+      "after_sha256": "949412af20c46eeb666c0da8d27dd9d7732e41584393e7b322b24d98055487f2"
+    },
+    {
+      "path": "validation/audit/bonsai-ternary-compact.html",
+      "before_sha256": null,
+      "after_sha256": "1499807f9e03912e06c23c896160023a6e8b5c288594b4e3bc20aeca9773b2cb"
+    },
+    {
+      "path": "validation/audit/bonsai-ternary-compact.png",
+      "before_sha256": null,
+      "after_sha256": "0cb14334a34caca4eaec42c46bba981d43206c3c044d29a84e0910effbd101cf"
+    },
+    {
+      "path": "validation/audit/bonsai-ternary-compact.svg",
+      "before_sha256": null,
+      "after_sha256": "099c7e2cd7cc9cf96240014e7157dabf5a58c8598e644d2964edb9b033be0e41"
+    },
+    {
+      "path": "validation/audit/bonsai-ternary-compact.txt",
+      "before_sha256": null,
+      "after_sha256": "878f3ed9aae9fc2284882f3a02cdd679b32477d29719ff5d8fa479200a131793"
+    },
+    {
+      "path": "validation/audit/bonsai-ternary-snapshot.json",
+      "before_sha256": null,
+      "after_sha256": "13d0c03b03a9102224ddb16005a882d50bf30dd6ac8db1893ab928976be73d9d"
+    },
+    {
+      "path": "validation/audit/bonsai-ternary-wide.html",
+      "before_sha256": null,
+      "after_sha256": "055f205727f142af1d90f7df4d34e2c711fd61b36d81c06f7e300e7c59a46774"
+    },
+    {
+      "path": "validation/audit/bonsai-ternary-wide.png",
+      "before_sha256": null,
+      "after_sha256": "0346114d6572bfabfca3a75d71107bcc26c20f5dc69fb53f29e2d167de29650f"
+    },
+    {
+      "path": "validation/audit/bonsai-ternary-wide.svg",
+      "before_sha256": null,
+      "after_sha256": "f55bea628e2d95396bf69c7aaec34acc11089973cb926e337cfb94feec48b3a3"
+    },
+    {
+      "path": "validation/audit/bonsai-ternary-wide.txt",
+      "before_sha256": null,
+      "after_sha256": "a61f69abe4d39015d2b5a421efc71adce08a4bbe75cc33a4c07f87c2d7c9dc97"
+    },
+    {
+      "path": "validation/audit/controller-audit-tests.txt",
+      "before_sha256": null,
+      "after_sha256": "ce27e9e485fe8a994b42ffd8eeb7af41b3dc4986e44903a14a08a1b3b349d599"
+    },
+    {
+      "path": "validation/audit/controller-core-tests.txt",
+      "before_sha256": null,
+      "after_sha256": "7b8d862e346b760dfb8013ee100950b9eeea5afc15ae85b6858591b61e841733"
+    },
+    {
+      "path": "validation/audit/controller-tests.txt",
+      "before_sha256": null,
+      "after_sha256": "edccd407db2ac48cc18486e21bac2d89473e475c2a0a92e0c20bd6595edeef40"
+    },
+    {
+      "path": "validation/audit/controller-unified-tests.txt",
+      "before_sha256": null,
+      "after_sha256": "d3f7bc0348f37b0ed11b985516e1936f040353c9cc0edc4586f92aeb982becae"
+    },
+    {
+      "path": "validation/audit/html-validation.json",
+      "before_sha256": null,
+      "after_sha256": "742a206a007dcde1b1700fa93bccbc0150b1596ca78e41b20e6b68d0227bf079"
+    },
+    {
+      "path": "validation/audit/legacy-collection.txt",
+      "before_sha256": null,
+      "after_sha256": "46bf53d1ce54ba923d6aa20ad00304e0b016443e1fd6d1651bd68c2b99029a0d"
+    },
+    {
+      "path": "validation/audit/qwen38-iq2s-compact.html",
+      "before_sha256": null,
+      "after_sha256": "2b97eec4cf7f2e7fae22853b97ec80977928d76840298a0adbeb504fbbc90949"
+    },
+    {
+      "path": "validation/audit/qwen38-iq2s-compact.png",
+      "before_sha256": null,
+      "after_sha256": "32e51375091fd4fa6c93fee51e4cf18c9f65b9ebca7ed6c5abae49a637151bb8"
+    },
+    {
+      "path": "validation/audit/qwen38-iq2s-compact.svg",
+      "before_sha256": null,
+      "after_sha256": "86da9f4a84091a949b44ec66b038bf6490e9efce26d92d34cb736a5a99ab4175"
+    },
+    {
+      "path": "validation/audit/qwen38-iq2s-compact.txt",
+      "before_sha256": null,
+      "after_sha256": "4f237294def91f6bc79b859fd4106e174f877c92e7ca301923e26e49ee9d8230"
+    },
+    {
+      "path": "validation/audit/qwen38-iq2s-snapshot.json",
+      "before_sha256": null,
+      "after_sha256": "37781c718dede58f03557752948949aaad74a9e51ae0b32f83576a284e5ec460"
+    },
+    {
+      "path": "validation/audit/qwen38-iq2s-wide.html",
+      "before_sha256": null,
+      "after_sha256": "bdecc6cabd29c9e793362d8feb0d142396becd710634bd76c5481c4c5ddcb655"
+    },
+    {
+      "path": "validation/audit/qwen38-iq2s-wide.png",
+      "before_sha256": null,
+      "after_sha256": "80c7d7befd473d36959feac6cd09635aedffbe866f28014a6feb3d1970181451"
+    },
+    {
+      "path": "validation/audit/qwen38-iq2s-wide.svg",
+      "before_sha256": null,
+      "after_sha256": "2f2cf9b164976634d4e57c8320843d343b844d27f7128aa9ae124309ab427215"
+    },
+    {
+      "path": "validation/audit/qwen38-iq2s-wide.txt",
+      "before_sha256": null,
+      "after_sha256": "c49cf351bd24816644b898ca13a7435220af83d1772498a2dbbd9fd59e63c0f3"
+    },
+    {
+      "path": "validation/audit/replay-run.txt",
+      "before_sha256": null,
+      "after_sha256": "0fba429ffc50743c5c254ff6d7fcdcf94dddba13fdcf993da62662f60c8c85fc"
+    },
+    {
+      "path": "validation/audit/reproduce-before-reference.py.txt",
+      "before_sha256": null,
+      "after_sha256": "4ae803c8ae8d5fa8706498b7bcf5ef16ad26a030ff663ade940725d1e380ed30"
+    },
+    {
+      "path": "validation/audit/response-replay-report.json",
+      "before_sha256": null,
+      "after_sha256": "792526666b66e1124596518ad96c42e52df2e3381cbec9367ab5ef367ac4dbd4"
+    },
+    {
+      "path": "validation/audit/single-batch-interrupted.txt",
+      "before_sha256": null,
+      "after_sha256": "36b784fccfb7ed51d23ae235cb6209eba67c2736fc44d96650a65176247ee971"
+    },
+    {
+      "path": "validation/audit/static-validation.json",
+      "before_sha256": null,
+      "after_sha256": "1e34418595adc613c6decaa89fc516c533c6bf1b983c1af901196b9cc8ea364f"
+    },
+    {
+      "path": "validation/audit/updater-tests.txt",
+      "before_sha256": null,
+      "after_sha256": "0699f27a57117a61856dac022656af0fc9d7e745c5c8f8af3ea444beaf9036c6"
+    },
+    {
+      "path": "validation/replay_dashboards.py",
+      "before_sha256": null,
+      "after_sha256": "9bd0904a50464bfd6775e2ebd2d814f18efa0162094c19b6c5db13b3f0f61775"
+    },
+    {
+      "path": "validation/test_update_bundle.py",
+      "before_sha256": null,
+      "after_sha256": "31db070889b07835390b6f95b2831a5e8be9bf7050163e4c0f87cb030fe3bf39"
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+
+<html>
+<head>
+<meta charset="utf-8"/>
+<style>
+.r1 {color: #c0c0c0; text-decoration-color: #c0c0c0; background-color: #000080; font-weight: bold}
+.r2 {font-weight: bold}
+body {
+    color: #000000;
+    background-color: #ffffff;
+}
+</style>
+</head>
+<body><div style="font:17px/1.6 system-ui;background:#fff1cc;color:#332c1b;padding:16px;margin-bottom:16px">SYNTHETIC INTEGRATION TEST — NOT MAC/MODEL PERFORMANCE. This capture uses the real Kowalski manager, gateway and existing dashboard with a stub backend and synthetic evaluation task. The displayed RAM belongs to the Linux test container.</div>
+<pre style="font-family:Menlo,'DejaVu Sans Mono',consolas,'Courier New',monospace"><code style="font-family:inherit"><span class="r1">╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮</span>
+<span class="r1">│ KOWALSKI  |  bonsai-ternary  |  READY  |  session 3aa47dc505fe                                                                                     │</span>
+<span class="r1">╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯</span>
+╭───────────── One managed session ──────────────╮╭────── Observed memory (no invented VRAM) ──────╮╭───── Claude / Raschka: this session only ──────╮
+│ Configured       bonsai-ternary                ││ Installed RAM          5.81 GiB                ││ Client              reasoning                  │
+│ Serving          bonsai-ternary                ││ System available       4.60 GiB                ││ Suite               reasoning                  │
+│ Backend          mlx_packed                    ││ Swap used              0.00 GiB                ││ Stage               running                    │
+│ Native / gateway 37927 / 41047                 ││ Native-process RSS     0.09 GiB                ││ Task                synthetic-1                │
+│ Context / output 4096 / 1024                   ││ GPU/unified allocation N/A                     ││ Attempted / planned 1 / 2                      │
+│ Tool gate        PASS                          ││ Power / thermal        N/A                     ││ Pass / fail         1 / 0                      │
+│ Configuration    MATCH                         ││ Scope                  RSS is not GPU/total    ││ Not run             0                          │
+│ Config file      /tmp/tmpjdnreqkh/llmstack_con ││                        memory. Never sum       ││ Rubric              Human review separate from │
+│                  fig.json                      ││                        overlapping counters.   ││                     automated gates            │
+│                                                ││                                                ││                                                │
+│                                                ││                                                ││                                                │
+│                                                ││                                                ││                                                │
+╰────────────────────────────────────────────────╯╰────────────────────────────────────────────────╯╰────────────────────────────────────────────────╯
+╭────────────────────────────────────────────── Recent requests — no DFlash/Headroom log substitution ───────────────────────────────────────────────╮
+│ ┏━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━┓ │
+│ ┃<span class="r2"> Time             </span>┃<span class="r2"> Result       </span>┃<span class="r2">       Input </span>┃<span class="r2">       Output </span>┃<span class="r2">       Cached </span>┃<span class="r2">       Wall s </span>┃<span class="r2">              Native decode/s </span>┃<span class="r2"> Stop               </span>┃ │
+│ ┡━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━┩ │
+│ │ 13:57:03         │ ok           │          50 │            8 │            0 │         0.02 │                         7.50 │ stop               │ │
+│ │ 13:57:03         │ ok           │          50 │            8 │            0 │         0.02 │                         7.50 │ tool_calls         │ │
+│ │ 13:57:03         │ ok           │          50 │            8 │            0 │         0.01 │                         7.50 │ stop               │ │
+│ │ 13:57:03         │ ok           │          50 │            8 │            0 │         0.01 │                         7.50 │ stop               │ │
+│ └──────────────────┴──────────────┴─────────────┴──────────────┴──────────────┴──────────────┴──────────────────────────────┴────────────────────┘ │
+│                                                                                                                                                    │
+│                                                                                                                                                    │
+│                                                                                                                                                    │
+│                                                                                                                                                    │
+│                                                                                                                                                    │
+│                                                                                                                                                    │
+│                                                                                                                                                    │
+│                                                                                                                                                    │
+│                                                                                                                                                    │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭────────────────────────────────────────────────────────────── Evidence / diagnostics ──────────────────────────────────────────────────────────────╮
+│ Requests: 4 completed; 0 errors; 0 truncated. Decode is shown only when supplied by the native backend. SSE heartbeat is not TTFT.                 │
+│ No recorded error.                                                                                                                                 │
+│ Native log: /tmp/tmpjdnreqkh/logs/bonsai-ternary-3aa47dc505fe493da91741e8adbe05a7-backend.log                                                      │
+│                                                                                                                                                    │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+</code></pre>
+</body>
+</html>

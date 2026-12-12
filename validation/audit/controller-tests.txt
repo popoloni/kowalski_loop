@@ -1,0 +1,17 @@
+Final disjoint test groups: 97 + 26 + 73 = 196 passed.
+No live model/Claude inference.
+
+
+--- controller-core-tests.txt ---
+........................................................................ [ 74%]
+.........................                                                [100%]
+97 passed in 4.18s
+
+--- controller-unified-tests.txt ---
+..........................                                               [100%]
+26 passed in 28.44s
+
+--- controller-audit-tests.txt ---
+........................................................................ [ 98%]
+.                                                                        [100%]
+73 passed in 23.21s

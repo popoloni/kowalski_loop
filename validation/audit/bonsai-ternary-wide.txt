@@ -1,0 +1,56 @@
+╭───────────────────────────────────────────────────────────────────────────── Audit scope ──────────────────────────────────────────────────────────────────────────────╮
+│ REPLAY VERIFICATION — real historical response fields, synthetic native process. No live model inference.                                                              │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ KOWALSKI  |  bonsai-ternary  |  READY  |  session f782c47b38f1                                                                                                         │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭───── One managed session (history when stopped) ─────╮╭───────── Observed memory (no invented VRAM) ──────────╮╭───────── Claude / Raschka: this session only ─────────╮
+│ Configured       bonsai-ternary                      ││ Installed RAM          N/A                            ││ Client              none                              │
+│ Serving          bonsai-ternary                      ││ System available       N/A                            ││ Suite               not run                           │
+│ Backend          mlx_packed                          ││ Swap used              N/A                            ││ Stage               —                                 │
+│ Native / gateway 40985 / 41787                       ││ Native-process RSS     N/A                            ││ Task                —                                 │
+│ Context / output 4096 / 1024                         ││ GPU/unified allocation N/A                            ││ Attempted / planned — / —                             │
+│ Tool gate        PASS                                ││ Power / thermal        N/A                            ││ Pass / fail         — / —                             │
+│ Configuration    MATCH                               ││ Scope                  RSS is not GPU/total. Do not   ││ Not run             —                                 │
+│ Config file      kowalski-dashboard-replay-7cg8iydm/ ││                        sum these counters.            ││ Rubric              Human review separate from        │
+│                  llmstack_config.json                ││                                                       ││                     automated gates                   │
+│                                                      ││                                                       ││                                                       │
+│                                                      ││                                                       ││                                                       │
+│                                                      ││                                                       ││                                                       │
+╰──────────────────────────────────────────────────────╯╰───────────────────────────────────────────────────────╯╰───────────────────────────────────────────────────────╯
+╭─────────────────────────────────────────── Recent requests — backend-reported decode only; no DFlash/Headroom substitution ────────────────────────────────────────────╮
+│ ┏━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┓ │
+│ ┃ Time                  ┃ Result           ┃      In ┃        Out ┃           Cached ┃           Wall s ┃              Prefill s ┃             Decode/s ┃ Stop       ┃ │
+│ ┡━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━┩ │
+│ │ 14:53:52              │ ok               │      72 │         26 │                0 │             0.01 │                    N/A │                  N/A │ stop       │ │
+│ │ 14:53:52              │ ok               │      47 │          8 │                0 │             0.02 │                    N/A │                  N/A │ stop       │ │
+│ │ 14:53:52              │ ok               │      72 │         26 │                0 │             0.01 │                    N/A │                  N/A │ stop       │ │
+│ │ 14:53:52              │ ok               │      47 │          8 │                0 │             0.01 │                    N/A │                  N/A │ stop       │ │
+│ │ 14:53:52              │ ok               │      72 │         26 │                0 │             0.01 │                    N/A │                  N/A │ stop       │ │
+│ │ 14:53:52              │ ok               │      47 │          8 │                0 │             0.01 │                    N/A │                  N/A │ stop       │ │
+│ │ 14:53:52              │ ok               │      72 │         26 │                0 │             0.01 │                    N/A │                  N/A │ stop       │ │
+│ │ 14:53:52              │ ok               │      47 │          8 │                0 │             0.01 │                    N/A │                  N/A │ stop       │ │
+│ └───────────────────────┴──────────────────┴─────────┴────────────┴──────────────────┴──────────────────┴────────────────────────┴──────────────────────┴────────────┘ │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+│                                                                                                                                                                        │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────── Evidence / diagnostics ────────────────────────────────────────────────────────────────────────╮
+│ Requests: 15 responses (including startup probes);  0 errors; 0 truncated. Decode is shown only when supplied by the native backend. SSE heartbeat is not TTFT.        │
+│ These are protocol responses, not coding/quality passes. Rejected before inference: 0.                                                                                 │
+│ Observed native model: /tmp/kowalski-dashboard-replay-7cg8iydm/lab/models/bonsai-ternary                                                                               │
+│ Runtime fingerprint: 0.31.3-0.32.0-macOS-26.5.1-arm64-arm-64bit-applegpu_g14s                                                                                          │
+│ REPLAY ONLY: Linux harness memory omitted; wall time is replay overhead, not historical Mac latency.                                                                   │
+│ Native log: /tmp/kowalski-dashboard-replay-7cg8iydm/logs/bonsai-ternary-f782c47b38f1457292ed445e92ee7236-backend.log                                                   │
+│                                                                                                                                                                        │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

@@ -1,0 +1,37 @@
+[
+  {
+    "passed": true,
+    "stage": 1,
+    "checks": "cumulative state/keyboard/collision/score/controls",
+    "manual_gameplay_review": "pending"
+  },
+  {
+    "passed": true,
+    "stage": 2,
+    "checks": "cumulative state/keyboard/collision/score/controls",
+    "manual_gameplay_review": "pending"
+  },
+  {
+    "passed": true,
+    "stage": 3,
+    "checks": "cumulative state/keyboard/collision/score/controls",
+    "manual_gameplay_review": "pending"
+  },
+  {
+    "passed": true,
+    "stage": 4,
+    "checks": "cumulative state/keyboard/collision/score/controls",
+    "manual_gameplay_review": "pending"
+  },
+  {
+    "passed": true,
+    "stage": 5,
+    "checks": "cumulative state/keyboard/collision/score/controls",
+    "manual_gameplay_review": "pending"
+  },
+  {
+    "negative_test": "wrong scoring",
+    "rejected": true,
+    "reason": "Pellet did not add 10"
+  }
+]

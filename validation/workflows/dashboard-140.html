@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+
+body {
+    color: #000000;
+    background-color: #ffffff;
+}
+</style>
+</head>
+<body>
+    <pre style="font-family:Menlo,'DejaVu Sans Mono',consolas,'Courier New',monospace"><code style="font-family:inherit"><span style="color: #c0c0c0; text-decoration-color: #c0c0c0; background-color: #000080; font-weight: bold">╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮</span>
+<span style="color: #c0c0c0; text-decoration-color: #c0c0c0; background-color: #000080; font-weight: bold">│ KOWALSKI  |  bonsai-ternary  |  READY  |  session SYNTHETIC-PR                                                                           │</span>
+<span style="color: #c0c0c0; text-decoration-color: #c0c0c0; background-color: #000080; font-weight: bold">╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯</span>
+╭─ One managed session (history when stopped─╮╭──── Observed memory (no invented VRAM) ─────╮╭─ Task / Claude / evaluation: this session ──╮
+│ Configured           bonsai-ternary        ││ Target RAM           16 GiB                 ││ Client              loop                    │
+│ Serving              bonsai-ternary        ││ Reserved OS          4 GiB                  ││ Suite               loop                    │
+│ Backend              mlx_packed            ││ Workload charged     8.00 GiB               ││ Stage               running                 │
+│ Native / gateway     8787 / 8790           ││ Target remaining     4.00 GiB               ││ Task                03-pellets              │
+│ Context / output     8192 / 2048           ││ Peak workload        9.00 GiB               ││ Executor            agent                   │
+│ Tool gate            PASS                  ││ Installed RAM        64.00 GiB              ││ Attempt             2                       │
+│ Configuration        MATCH                 ││ System available     30.00 GiB              ││ Switch from         direct                  │
+│ Config file          N/A                   ││ Swap used            0.00 GiB               ││ Outcome             VERIFY_FAILED           │
+│ Executor policy      Original task mode /  ││ Native-process RSS   6.00 GiB               ││ Attempted / planned 2 / 5                   │
+│                      strategy + bounded    ││ GPU/unified          N/A                    ││ Pass / fail         2 / 0                   │
+│                      switches              ││ allocation                                  ││ Not run             —                       │
+│ Text / tool gates    True / True           ││ Power / thermal      N/A                    ││ Rubric              Human review separate   │
+│ Headroom / guard     8789 / 8788 · ready   ││ Scope                RSS is not GPU/total.  ││                     from automated gates    │
+│ HR orig / sent /     1200 / 950 / 250      ││                      Do not sum these       ││                                             │
+│ saved                (reported tail)       ││                      counters.              ││                                             │
+╰────────────────────────────────────────────╯╰─────────────────────────────────────────────╯╰─────────────────────────────────────────────╯
+╭──────────────────────────── Recent requests — backend-reported decode only; no DFlash/Headroom substitution ─────────────────────────────╮
+│ ┏━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┓ │
+│ ┃<span style="font-weight: bold"> Time       </span>┃<span style="font-weight: bold"> Result         </span>┃<span style="font-weight: bold">     In </span>┃<span style="font-weight: bold">      Out </span>┃<span style="font-weight: bold">        Cached </span>┃<span style="font-weight: bold">        Wall s </span>┃<span style="font-weight: bold">           Prefill s </span>┃<span style="font-weight: bold">          Decode/s </span>┃<span style="font-weight: bold"> Stop     </span>┃ │
+│ ┡━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━┩ │
+│ └────────────┴────────────────┴────────┴──────────┴───────────────┴───────────────┴─────────────────────┴───────────────────┴──────────┘ │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭───────────────────────────────────────────────────────── Evidence / diagnostics ─────────────────────────────────────────────────────────╮
+│ 16-GB capacity-policy simulation; host chip speed/OS paging are not emulated. Sampled limits may overshoot.                              │
+│ <span style="color: #800000; text-decoration-color: #800000; font-weight: bold">ERROR: SYNTHETIC DISPLAY TEST — not model performance or memory evidence.</span>                                                                │
+│ Requests: 0 responses (including startup probes);  0 errors; 0 truncated.                                                                │
+│ Rejected before inference: 0. Metrics are not coding/quality passes.                                                                     │
+│ Observed native model: N/A (native identity unreported)                                                                                  │
+│ Runtime fingerprint: N/A (no reported runtime fingerprint)                                                                               │
+│ Native log: not started                                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+</code></pre>
+</body>
+</html>

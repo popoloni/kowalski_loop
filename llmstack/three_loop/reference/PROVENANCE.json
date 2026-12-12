@@ -1,0 +1,10 @@
+{
+  "repository": "https://github.com/popoloni/loopeng4aiagents",
+  "commit": "cd4baee43c8ce6149dad16d0c0aab8b2bd151f60",
+  "path": "3-loop/threeloop",
+  "license": "Apache-2.0",
+  "local_extensions": {
+    "prompts.py": "Limits BUILD and REPAIR to the current milestone and preservation of earlier accepted behaviour, follows focused project reading guidance, and uses supplied verifier evidence without requiring unavailable shell tools.",
+    "verify.py": "Creates the report directory before execution and expands {artifacts} to its absolute path in verifier commands and environment values, allowing evidence to survive deletion of the disposable workspace."
+  }
+}

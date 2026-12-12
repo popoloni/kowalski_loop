@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DIRECT-VALIDATION</title><style>*{box-sizing:border-box}body{margin:0;color:#1e3341;background:#fff;font:18px/1.72 Georgia,serif}main{max-width:1040px;margin:35px auto 80px;padding:0 24px}h1,h2,h3,nav,table{font-family:system-ui,sans-serif}h1{font-size:40px;line-height:1.16}h2{font-size:26px;margin-top:2em;border-top:1px solid #ccdce2;padding-top:22px}a{color:#146877}code{font:0.86em ui-monospace,SFMono-Regular,monospace;overflow-wrap:anywhere}pre{overflow:auto;padding:20px;background:#f2f6f8;border-left:4px solid #167785;line-height:1.5}pre code{white-space:pre;overflow-wrap:normal}table{display:block;overflow:auto;font-size:14px;border-collapse:collapse}th,td{padding:10px;border-bottom:1px solid #d3e1e6;vertical-align:top;text-align:left}img{max-width:100%}nav{font:14px system-ui;border-bottom:1px solid #ddd;padding-bottom:16px}@media(max-width:600px){main{padding:0 16px}body{font-size:16px}h1{font-size:30px}h2{font-size:24px}pre{font-size:12px;padding:16px 10px}}</style><main><nav>Direct Pac-Man experiment · Patch 2.8 · Model results not pre-populated</nav><h1>Direct-mode patch 2.8: validation and evidence limits</h1>
+<p>8 October 2026. This is an implementation test report, not a model benchmark.</p>
+<h2>Completed test groups</h2>
+<table>
+<thead>
+<tr>
+  <th>Group</th>
+  <th style="text-align:right">Passed</th>
+  <th style="text-align:right">Skipped</th>
+  <th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Existing core, backend/dashboard and selected historical regression tests</td>
+  <td style="text-align:right">170</td>
+  <td style="text-align:right">0</td>
+  <td><code>validation/direct/core-regression-final.txt</code></td>
+</tr>
+<tr>
+  <td>Existing tokenizer, context, tool-contract, Claude-toolset, message-role and capability tests</td>
+  <td style="text-align:right">221</td>
+  <td style="text-align:right">3</td>
+  <td><code>validation/direct/protocol-completed.txt</code></td>
+</tr>
+<tr>
+  <td>Existing unified lifecycle, session, client and dashboard tests</td>
+  <td style="text-align:right">26</td>
+  <td style="text-align:right">0</td>
+  <td><code>validation/direct/unified-completed.txt</code></td>
+</tr>
+<tr>
+  <td>New direct-runner, task, configuration, memory and browser tests</td>
+  <td style="text-align:right">53</td>
+  <td style="text-align:right">0</td>
+  <td><code>validation/direct/direct-final.txt</code></td>
+</tr>
+<tr>
+  <td><strong>Total distinct controller tests</strong></td>
+  <td style="text-align:right"><strong>470</strong></td>
+  <td style="text-align:right"><strong>3</strong></td>
+  <td>Groups are disjoint. The later README rerun is not counted twice.</td>
+</tr>
+</tbody>
+</table>
+<p>The three skips are the existing backend-inapplicable capability cases. Tests run on Linux/Python 3.13.5; Python 3.11 syntax is separately parsed. Full legacy watcher-suite success is not claimed: it retains its optional <code>watchdog</code> dependency and separate historical workflow.</p>
+<p>Earlier combined invocations exceeded the execution limit. Their partial progress is not counted as completed. The finished, smaller-group transcripts above are the evidence for the totals.</p>
+<h2>What the new tests really execute</h2>
+<p>Both model identities pass through the real normal startup dispatcher, managed session, authenticated gateway, direct runner, shared telemetry and existing dashboard. Native preflight, tokenizer counting and generated code are explicit test doubles; no model weights are loaded. The five code snippets come from <code>tests/direct/reference/</code>, not from Bonsai or Qwen.</p>
+<p>The end-to-end tests use an actual sandboxed Chromium process and the actual cumulative verifier for all five milestones. Independent browser tests accept the benign scene/movement/pellet/ghost/control fixtures and reject an intentionally broken movement implementation. Validation used Playwright 1.57.0 with system Chromium 144.0.7559.96, as a non-root Linux user. The shipped Mac install command downloads Playwright's matching Chromium; that Mac installation was not executed here.</p>
+<p>The new tests also cover no-tool direct admission; preservation of context limits; refusal of a generated tool call; one bounded repair of a completed invalid output; stopping on truncation or wrong-model identity; retention of the prior accepted milestone after a later failure; early refusal when browser verification is unavailable; immutable artifact paths; common-config preview/apply/lock behavior; actual-RAM classification and observed RSS/availability/swap thresholds.</p>
+<h2>Reproduce the new tests</h2>
+<p>The pure controller cases need the existing pytest installation. Browser tests additionally need an unprivileged sandbox-capable Chromium environment. The validation-specific tests identify <code>/usr/bin/chromium</code> on Linux and otherwise explicitly skip those browser cases; they do not weaken the production browser sandbox to make a test pass.</p>
+<pre><code class="language-bash">env/bin/python -m pytest tests/direct -q
+</code></pre>
+<p>For the actual installed Mac browser, use the production diagnostic:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash direct doctor
+</code></pre>
+<p>Then use the direct run commands in <code>DIRECT-PACMAN.md</code>. Those are the model experiments, with explicit generated-JavaScript execution consent and real token accounting.</p>
+<h2>What has not been established</h2>
+<p>No native MLX/Metal inference, llama.cpp model generation, physical 16 GiB capacity experiment, live Claude process or new Raschka model result ran while preparing this patch. No pre-populated model score is shipped. The test fixture demonstrates that a valid region sequence can become a working small game and pass the fixed verifier. It does not demonstrate that either selected model will produce that sequence.</p>
+<p>The task is deliberately narrower than unrestricted repository development: the host provides an HTML/CSS envelope and a state/interface contract, and the model generates five regions. Successful automated browser checks remain separate from human gameplay review, instruction generalization and security evaluation.</p>
+<p>Observed process RSS is not whole-system or GPU/unified memory. The direct sampler is a soft scheduling guard, not an allocation cap. A successful 64 GiB development-host run cannot be published as a 16 GiB success.</p>
+<h2>Patch installation checks</h2>
+<p>Eight updater tests passed: configuration/workspace preservation, idempotence, local-edit refusal, live-lock refusal, symlinked configuration, corrupt payload, rollback after an injected write failure, and protection against a manifest that attempts to overwrite the common configuration. A full reconstructed 2.7 installation also accepted the patch and the explicit direct configuration change while preserving model approvals and the old workspace files.</p>
+</main></html>

@@ -1,0 +1,44 @@
+<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kowalski 2.11 memory accounting</title><style>body{max-width:1000px;margin:36px auto;padding:0 24px;font:18px/1.7 system-ui,sans-serif;color:#213746}h1,h2{line-height:1.25}h2{border-top:1px solid #d9e2e8;padding-top:24px;margin-top:38px}pre{overflow:auto;padding:18px;background:#f2f6f8;border-left:4px solid #146b80;font-size:13px}code{font-family:ui-monospace,monospace}@media(max-width:650px){body{font-size:16px;padding:0 16px}h1{font-size:28px}}</style><body><h1>Kowalski 2.11 — fix false 16-GiB capacity stops during client launch</h1>
+<p>*8 October 2026. Controller/resource-accounting correction; no model/runtime/configuration change.*</p>
+<h2>What the supplied logs establish</h2>
+<p>The model and local Headroom route had already passed startup. The session recorded the local route as verified, then completed the three native readiness/tool-gate calls successfully. The failure happened only after the <code>claude</code> activity was registered.</p>
+<p>At the stopping sample Kowalski observed approximately:</p>
+<p>• **6.84 GiB** charged workload;</p>
+<p>• **7.08 GiB** peak charged workload;</p>
+<p>• **5.16 GiB** remaining inside the `16 GiB - 4 GiB OS reserve` target;</p>
+<p>• **5.91 GiB** native-process RSS;</p>
+<p>• **6.21 GiB** MLX active+cache observation;</p>
+<p>• **0 additional swap growth**.</p>
+<p>The sole recorded violation was <code>memory observation incomplete; no capacity acceptance</code>. That is not a numeric 16-GiB breach. The old controller turned any transient `psutil` process-enumeration error into an immediate session failure. The old record did not retain the underlying error class, so this patch does **not** claim which child process caused it.</p>
+<h2>What changed</h2>
+<p>The 16-GiB policy itself is unchanged. Numeric breaches still stop immediately.</p>
+<p>Process accounting now:</p>
+<p>1. validates the recorded manager/activity identities;</p>
+<p>2. samples the owned process trees with <code>psutil</code>;</p>
+<p>3. if a tree/RSS read is incomplete, retries the same roots using one local <code>ps -axo pid,ppid,rss</code> snapshot;</p>
+<p>4. keeps the larger MLX live+cache observation when it overlaps native RSS;</p>
+<p>5. treats a still-incomplete observation as **PENDING**, not accepted;</p>
+<p>6. allows at most about **one second** of consecutive incomplete samples (four samples at the configured 250 ms interval);</p>
+<p>7. stops if incompleteness persists beyond that grace;</p>
+<p>8. still stops immediately on an actual 12-GiB charged-workload breach, native-RSS breach, MLX-allocation breach, excess swap growth, or host-safety-floor breach.</p>
+<p>The fallback cannot erase a failed root-identity check. It is only an alternate way to read RSS for an already validated managed process tree.</p>
+<p>The dashboard now shows <code>Accounting: COMPLETE</code>, `PENDING`, or `INCOMPLETE · STOP`, the sampling method, and bounded observation diagnostics. `dashboard --verify` requires a complete accepted memory observation, not merely the absence of a violation string.</p>
+<h2>Apply the patch</h2>
+<p>Exit Claude and stop Kowalski normally. Then:</p>
+<pre><code>&quot;$HOME/LocalAI/kowalski-unified/env/bin/python&quot; \
+  &quot;$HOME/Downloads/Kowalski_Memory_Accounting_Fix_2_11/apply_update.py&quot; \
+  &quot;$HOME/LocalAI/kowalski-unified&quot;</code></pre>
+<p>The updater preserves <code>llmstack_config.json</code>, model approvals, the 16-GiB resource policy, model/runtime environments, Headroom configuration, workspace, plans, keys and results.</p>
+<p>Do **not** rerun <code>workflow configure</code> and do not raise the target RAM.</p>
+<h2>Restart and verify</h2>
+<p>Start normally:</p>
+<pre><code>cd &quot;$HOME/LocalAI/kowalski-unified&quot;
+bash bin/launch_kowalski.bash</code></pre>
+<p>Wait for the route/readiness gates. The session revision is:</p>
+<pre><code>2.11-memory-accounting</code></pre>
+<p>Before launching a client, run:</p>
+<pre><code>bash bin/kowalski.bash dashboard --verify --json</code></pre>
+<p>A successful snapshot should report a complete accepted memory observation. When a transient fallback is needed, the dashboard may briefly show <code>PENDING</code> or `ps-process-table-fallback`; it must not stop merely because one child RSS read raced with process startup.</p>
+<p>Then run Claude or the original plan loop normally. The same capacity monitor covers both paths.</p>
+<h2>What this fix does not prove</h2>
+<p>This remains a **capacity-policy simulation on the 64-GB M2 Pro**, not a physical 16-GB M4. Process RSS and MLX allocator counters do not reproduce M4 bandwidth, paging, thermal behavior, or a kernel-enforced 16-GB ceiling. The controller still stops when its conservative charged workload exceeds the fixed target.</p></body></html>

@@ -1,0 +1,1626 @@
+{
+  "purpose": "Review evidence only; proposed complete profile catalog, not active configuration; no inference executed",
+  "profiles": {
+    "local-64g": {
+      "configuration": "/Users/enricopapalini/LocalAI/kowalski-unified/llmstack_config.json",
+      "applied": false,
+      "before": {
+        "active_model": "dflash-qwen27b-dense",
+        "resources": {
+          "enabled": true,
+          "target_ram_gib": 64,
+          "os_reserve_gib": 8,
+          "native_limit_gib": 50,
+          "mlx_memory_gib": 46,
+          "mlx_cache_mib": 512,
+          "poll_seconds": 0.25,
+          "max_swap_growth_gib": 1,
+          "min_host_available_gib": 4
+        },
+        "hardware": {
+          "host_description": "M2 Pro, 64 GB",
+          "target_description": "Native 64 GiB host profile",
+          "ram_gb": 64
+        },
+        "session": {
+          "state_dir": "./.local/kowalski",
+          "context_tokens": 8192,
+          "output_tokens": 2048,
+          "token_margin": 128,
+          "request_timeout_seconds": 300,
+          "startup_timeout_seconds": 300,
+          "auto_probe": true
+        },
+        "claude": {
+          "timeout_seconds": 900,
+          "max_turns": 12,
+          "tools": [
+            "Read",
+            "Edit",
+            "Write",
+            "Glob"
+          ],
+          "compaction": "disabled"
+        },
+        "workflow": {
+          "startup": "loop",
+          "task_timeout_seconds": 900,
+          "allow_agent_edits": false,
+          "allow_verification_code": true,
+          "workspace_approved": true,
+          "stop_server_on_complete": false
+        },
+        "direct": null,
+        "headroom": {
+          "enabled": true,
+          "executable": "/Users/enricopapalini/headroom-env/bin/headroom",
+          "port": 8789,
+          "guard_port": 8788,
+          "code_aware": true
+        }
+      },
+      "after": {
+        "active_model": "qwen38-mlx3-omlx",
+        "resources": {
+          "enabled": true,
+          "target_ram_gib": 64,
+          "os_reserve_gib": 8,
+          "native_limit_gib": 50,
+          "mlx_memory_gib": 46,
+          "mlx_cache_mib": 512,
+          "poll_seconds": 0.25,
+          "max_swap_growth_gib": 1,
+          "min_host_available_gib": 4,
+          "native_limit_tolerance_percent": 10
+        },
+        "hardware": {
+          "target_description": "local-64g explicit capacity policy; no hardware emulation",
+          "ram_gb": 64
+        },
+        "session": {
+          "state_dir": "./.local/kowalski",
+          "context_tokens": 32768,
+          "output_tokens": 4096,
+          "token_margin": 128,
+          "request_timeout_seconds": 300,
+          "startup_timeout_seconds": 300,
+          "auto_probe": false,
+          "context_profile": "local-64g"
+        },
+        "claude": {
+          "timeout_seconds": 900,
+          "max_turns": 12,
+          "tools": [
+            "Read",
+            "Edit",
+            "Write",
+            "Glob"
+          ],
+          "compaction": "auto"
+        },
+        "workflow": {
+          "startup": "serve",
+          "task_timeout_seconds": 900,
+          "allow_agent_edits": false,
+          "allow_verification_code": false,
+          "workspace_approved": false,
+          "stop_server_on_complete": false
+        },
+        "direct": null,
+        "headroom": {
+          "enabled": false,
+          "executable": "/Users/enricopapalini/headroom-env/bin/headroom",
+          "port": 8789,
+          "guard_port": 8788,
+          "code_aware": true
+        }
+      },
+      "model_alias": "qwen38-mlx3-omlx",
+      "model": {
+        "type": "omlx",
+        "ownership": "external",
+        "base_url": "http://127.0.0.1:8000/v1",
+        "api_model": "qwen38-mlx3",
+        "target": "/Users/enricopapalini/LocalAI/qwen-bonsai-lab/models/qwen38-mlx3",
+        "tokenizer_path": "/Users/enricopapalini/LocalAI/qwen-bonsai-lab/models/qwen38-mlx3",
+        "auth": "bearer",
+        "source": "lukaskremla/Qwen3.8-27B-3bit-MLX-TextOnly",
+        "description": "Qwen3.8 MLX 3-bit via externally managed oMLX; live acceptance pending.",
+        "temp": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "api_key_file": "/Users/enricopapalini/.config/local-llm/omlx.key"
+      },
+      "context_policy": {
+        "profile": "local-64g",
+        "backend_context_tokens": 32768,
+        "output_tokens": 4096,
+        "token_margin": 128,
+        "max_rendered_input_tokens": 28544,
+        "compaction": "auto",
+        "compaction_reserve_tokens": 4096,
+        "client_context_tokens": 24448,
+        "compaction_owner": "Claude client",
+        "transcript_policy": "No gateway truncation of messages or tool results",
+        "admission": "Full rendered-prompt tokenizer count at the gateway remains authoritative",
+        "client_support": "Documented environment contract; installed-client compaction not integration-verified"
+      },
+      "operation": "activate_configuration",
+      "saved_profile": null,
+      "active_configuration_changed": false,
+      "would_change_active_configuration": true,
+      "restore_command": "llmstack profile back --apply",
+      "inference_started": false,
+      "server_settings_modified": false,
+      "live_acceptance": "Pending review; explicit tool probe required later.",
+      "capacity_acceptance": "Not checked by this preview. Explicit native-process tolerance only; total RAM and OS reserve remain unchanged.",
+      "local_preflight": {
+        "model": "qwen38-mlx3-omlx",
+        "source": "lukaskremla/Qwen3.8-27B-3bit-MLX-TextOnly",
+        "checked_at": "2026-11-29T10:42:14.815579+00:00",
+        "ownership": "external",
+        "base_url": "http://127.0.0.1:8000/v1",
+        "api_model": "qwen38-mlx3",
+        "command": [],
+        "assets": {
+          "model_metadata": {
+            "config.json": {
+              "sha256": "f01025d9054b0bea4d64c278bcb92aeb94d2a1fd7a5ca222b116ed1e2ee392b0",
+              "bytes": 4089
+            },
+            "tokenizer_config.json": {
+              "sha256": "b2bed5e033438f09f22b0ce9522115b4807d9bbcc3b82bf23372cb74d93ed081",
+              "bytes": 1135
+            },
+            "tokenizer.json": {
+              "sha256": "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4",
+              "bytes": 19989343
+            },
+            "generation_config.json": {
+              "sha256": "e70c136c1b78ddc1fb0905bac8e733a4dc448d4f852a5dd75143fffc70be550e",
+              "bytes": 202
+            },
+            "chat_template.jinja": {
+              "sha256": "c3cf9e34abf4f9e36c2d72165aa9c132d3e2a725b6c2586aaa3a8af9d7a81041",
+              "bytes": 8952
+            }
+          },
+          "tokenizer_metadata": {
+            "config.json": {
+              "sha256": "f01025d9054b0bea4d64c278bcb92aeb94d2a1fd7a5ca222b116ed1e2ee392b0",
+              "bytes": 4089
+            },
+            "tokenizer_config.json": {
+              "sha256": "b2bed5e033438f09f22b0ce9522115b4807d9bbcc3b82bf23372cb74d93ed081",
+              "bytes": 1135
+            },
+            "tokenizer.json": {
+              "sha256": "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4",
+              "bytes": 19989343
+            },
+            "generation_config.json": {
+              "sha256": "e70c136c1b78ddc1fb0905bac8e733a4dc448d4f852a5dd75143fffc70be550e",
+              "bytes": 202
+            },
+            "chat_template.jinja": {
+              "sha256": "c3cf9e34abf4f9e36c2d72165aa9c132d3e2a725b6c2586aaa3a8af9d7a81041",
+              "bytes": 8952
+            }
+          },
+          "target": "/Users/enricopapalini/LocalAI/qwen-bonsai-lab/models/qwen38-mlx3",
+          "tokenizer_path": "/Users/enricopapalini/LocalAI/qwen-bonsai-lab/models/qwen38-mlx3",
+          "asset_fingerprint_sha256": "79c1659ab09ec1ce0b7fb09813d538d3ff012e96737e9621b61d23750e28922c",
+          "verification_scope": "Local config/tokenizer/template content only; external server paths and weights are not attested."
+        },
+        "target_capacity": {
+          "policy": {
+            "enabled": true,
+            "target_ram_gib": 64,
+            "os_reserve_gib": 8,
+            "native_limit_gib": 50,
+            "mlx_memory_gib": 46,
+            "mlx_cache_mib": 512,
+            "poll_seconds": 0.25,
+            "max_swap_growth_gib": 1,
+            "min_host_available_gib": 4,
+            "native_limit_tolerance_percent": 10
+          },
+          "native_limit_nominal_gib": 50,
+          "native_limit_effective_gib": 55.0,
+          "native_limit_tolerance_percent": 10,
+          "weight_payload_bytes": 11771374457,
+          "host_total_bytes": 68719476736,
+          "host_platform": "macOS-27.2.1-arm64-arm-64bit",
+          "host_chip": "Apple M2 Max",
+          "capacity_simulation": false,
+          "m4_performance_emulated": false,
+          "os_hard_cap": false,
+          "native_limits_applied_by_kowalski": false,
+          "scope": "external server tree RSS + fixed reserve; detach on breach, no external allocator/cache limit or cancellation"
+        },
+        "context_tokens": 32768,
+        "working_memory_guaranteed": false,
+        "contract": "omlx-tokenize-v1",
+        "live_contract_verified": false,
+        "scope": "Local assets/policy only; no HTTP requests or model loading."
+      }
+    },
+    "local-16g": {
+      "configuration": "/Users/enricopapalini/LocalAI/kowalski-unified/llmstack_config.json",
+      "applied": false,
+      "before": {
+        "active_model": "dflash-qwen27b-dense",
+        "resources": {
+          "enabled": true,
+          "target_ram_gib": 64,
+          "os_reserve_gib": 8,
+          "native_limit_gib": 50,
+          "mlx_memory_gib": 46,
+          "mlx_cache_mib": 512,
+          "poll_seconds": 0.25,
+          "max_swap_growth_gib": 1,
+          "min_host_available_gib": 4
+        },
+        "hardware": {
+          "host_description": "M2 Pro, 64 GB",
+          "target_description": "Native 64 GiB host profile",
+          "ram_gb": 64
+        },
+        "session": {
+          "state_dir": "./.local/kowalski",
+          "context_tokens": 8192,
+          "output_tokens": 2048,
+          "token_margin": 128,
+          "request_timeout_seconds": 300,
+          "startup_timeout_seconds": 300,
+          "auto_probe": true
+        },
+        "claude": {
+          "timeout_seconds": 900,
+          "max_turns": 12,
+          "tools": [
+            "Read",
+            "Edit",
+            "Write",
+            "Glob"
+          ],
+          "compaction": "disabled"
+        },
+        "workflow": {
+          "startup": "loop",
+          "task_timeout_seconds": 900,
+          "allow_agent_edits": false,
+          "allow_verification_code": true,
+          "workspace_approved": true,
+          "stop_server_on_complete": false
+        },
+        "direct": null,
+        "headroom": {
+          "enabled": true,
+          "executable": "/Users/enricopapalini/headroom-env/bin/headroom",
+          "port": 8789,
+          "guard_port": 8788,
+          "code_aware": true
+        }
+      },
+      "after": {
+        "active_model": "qwen38-mlx3-omlx",
+        "resources": {
+          "enabled": true,
+          "target_ram_gib": 16,
+          "os_reserve_gib": 4,
+          "native_limit_gib": 10,
+          "mlx_memory_gib": 9,
+          "mlx_cache_mib": 256,
+          "poll_seconds": 0.25,
+          "max_swap_growth_gib": 0.25,
+          "min_host_available_gib": 2,
+          "native_limit_tolerance_percent": 10
+        },
+        "hardware": {
+          "target_description": "local-16g explicit capacity policy; no hardware emulation",
+          "ram_gb": 16
+        },
+        "session": {
+          "state_dir": "./.local/kowalski",
+          "context_tokens": 8192,
+          "output_tokens": 2048,
+          "token_margin": 128,
+          "request_timeout_seconds": 300,
+          "startup_timeout_seconds": 300,
+          "auto_probe": false,
+          "context_profile": "local-16g"
+        },
+        "claude": {
+          "timeout_seconds": 900,
+          "max_turns": 12,
+          "tools": [
+            "Read",
+            "Edit",
+            "Write",
+            "Glob"
+          ],
+          "compaction": "auto"
+        },
+        "workflow": {
+          "startup": "serve",
+          "task_timeout_seconds": 900,
+          "allow_agent_edits": false,
+          "allow_verification_code": false,
+          "workspace_approved": false,
+          "stop_server_on_complete": false
+        },
+        "direct": null,
+        "headroom": {
+          "enabled": false,
+          "executable": "/Users/enricopapalini/headroom-env/bin/headroom",
+          "port": 8789,
+          "guard_port": 8788,
+          "code_aware": true
+        }
+      },
+      "model_alias": "qwen38-mlx3-omlx",
+      "model": {
+        "type": "omlx",
+        "ownership": "external",
+        "base_url": "http://127.0.0.1:8000/v1",
+        "api_model": "qwen38-mlx3",
+        "target": "/Users/enricopapalini/LocalAI/qwen-bonsai-lab/models/qwen38-mlx3",
+        "tokenizer_path": "/Users/enricopapalini/LocalAI/qwen-bonsai-lab/models/qwen38-mlx3",
+        "auth": "bearer",
+        "source": "lukaskremla/Qwen3.8-27B-3bit-MLX-TextOnly",
+        "description": "Qwen3.8 MLX 3-bit via externally managed oMLX; live acceptance pending.",
+        "temp": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "api_key_file": "/Users/enricopapalini/.config/local-llm/omlx.key"
+      },
+      "context_policy": {
+        "profile": "local-16g",
+        "backend_context_tokens": 8192,
+        "output_tokens": 2048,
+        "token_margin": 128,
+        "max_rendered_input_tokens": 6016,
+        "compaction": "auto",
+        "compaction_reserve_tokens": 2048,
+        "client_context_tokens": 3968,
+        "compaction_owner": "Claude client",
+        "transcript_policy": "No gateway truncation of messages or tool results",
+        "admission": "Full rendered-prompt tokenizer count at the gateway remains authoritative",
+        "client_support": "Documented environment contract; installed-client compaction not integration-verified"
+      },
+      "operation": "activate_configuration",
+      "saved_profile": null,
+      "active_configuration_changed": false,
+      "would_change_active_configuration": true,
+      "restore_command": "llmstack profile back --apply",
+      "inference_started": false,
+      "server_settings_modified": false,
+      "live_acceptance": "Pending review; explicit tool probe required later.",
+      "capacity_acceptance": "Not checked by this preview. Explicit native-process tolerance only; total RAM and OS reserve remain unchanged.",
+      "local_preflight": {
+        "model": "qwen38-mlx3-omlx",
+        "source": "lukaskremla/Qwen3.8-27B-3bit-MLX-TextOnly",
+        "checked_at": "2026-11-29T10:42:14.841660+00:00",
+        "ownership": "external",
+        "base_url": "http://127.0.0.1:8000/v1",
+        "api_model": "qwen38-mlx3",
+        "command": [],
+        "assets": {
+          "model_metadata": {
+            "config.json": {
+              "sha256": "f01025d9054b0bea4d64c278bcb92aeb94d2a1fd7a5ca222b116ed1e2ee392b0",
+              "bytes": 4089
+            },
+            "tokenizer_config.json": {
+              "sha256": "b2bed5e033438f09f22b0ce9522115b4807d9bbcc3b82bf23372cb74d93ed081",
+              "bytes": 1135
+            },
+            "tokenizer.json": {
+              "sha256": "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4",
+              "bytes": 19989343
+            },
+            "generation_config.json": {
+              "sha256": "e70c136c1b78ddc1fb0905bac8e733a4dc448d4f852a5dd75143fffc70be550e",
+              "bytes": 202
+            },
+            "chat_template.jinja": {
+              "sha256": "c3cf9e34abf4f9e36c2d72165aa9c132d3e2a725b6c2586aaa3a8af9d7a81041",
+              "bytes": 8952
+            }
+          },
+          "tokenizer_metadata": {
+            "config.json": {
+              "sha256": "f01025d9054b0bea4d64c278bcb92aeb94d2a1fd7a5ca222b116ed1e2ee392b0",
+              "bytes": 4089
+            },
+            "tokenizer_config.json": {
+              "sha256": "b2bed5e033438f09f22b0ce9522115b4807d9bbcc3b82bf23372cb74d93ed081",
+              "bytes": 1135
+            },
+            "tokenizer.json": {
+              "sha256": "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4",
+              "bytes": 19989343
+            },
+            "generation_config.json": {
+              "sha256": "e70c136c1b78ddc1fb0905bac8e733a4dc448d4f852a5dd75143fffc70be550e",
+              "bytes": 202
+            },
+            "chat_template.jinja": {
+              "sha256": "c3cf9e34abf4f9e36c2d72165aa9c132d3e2a725b6c2586aaa3a8af9d7a81041",
+              "bytes": 8952
+            }
+          },
+          "target": "/Users/enricopapalini/LocalAI/qwen-bonsai-lab/models/qwen38-mlx3",
+          "tokenizer_path": "/Users/enricopapalini/LocalAI/qwen-bonsai-lab/models/qwen38-mlx3",
+          "asset_fingerprint_sha256": "79c1659ab09ec1ce0b7fb09813d538d3ff012e96737e9621b61d23750e28922c",
+          "verification_scope": "Local config/tokenizer/template content only; external server paths and weights are not attested."
+        },
+        "target_capacity": {
+          "policy": {
+            "enabled": true,
+            "target_ram_gib": 16,
+            "os_reserve_gib": 4,
+            "native_limit_gib": 10,
+            "mlx_memory_gib": 9,
+            "mlx_cache_mib": 256,
+            "poll_seconds": 0.25,
+            "max_swap_growth_gib": 0.25,
+            "min_host_available_gib": 2,
+            "native_limit_tolerance_percent": 10
+          },
+          "native_limit_nominal_gib": 10,
+          "native_limit_effective_gib": 11.0,
+          "native_limit_tolerance_percent": 10,
+          "weight_payload_bytes": 11771374457,
+          "host_total_bytes": 68719476736,
+          "host_platform": "macOS-27.2.1-arm64-arm-64bit",
+          "host_chip": "Apple M2 Max",
+          "capacity_simulation": true,
+          "m4_performance_emulated": false,
+          "os_hard_cap": false,
+          "native_limits_applied_by_kowalski": false,
+          "scope": "external server tree RSS + fixed reserve; detach on breach, no external allocator/cache limit or cancellation"
+        },
+        "context_tokens": 8192,
+        "working_memory_guaranteed": false,
+        "contract": "omlx-tokenize-v1",
+        "live_contract_verified": false,
+        "scope": "Local assets/policy only; no HTTP requests or model loading."
+      }
+    }
+  },
+  "configuration_switch": {
+    "applied": false,
+    "active_configuration_sha256": "90da4c28e4b1b128f52ee6a00b18194dc920bec77d401a706082b6c5cc2e8b98",
+    "runtime_changes_when_registering_profiles": [],
+    "proposed_common_document": {
+      "schema_version": 2,
+      "runtime_mode": "managed_local",
+      "active_model": "dflash-qwen27b-dense",
+      "dev_root": "/Users/enricopapalini/LocalAI/kowalski-unified/experiments/pacman-dflash-qwen27b-dense-direct-20261009T192633494699Z/workspace",
+      "local_host": "127.0.0.1",
+      "inference_port": 8787,
+      "gateway_port": 8790,
+      "log_dir": "./logs",
+      "hardware": {
+        "host_description": "M2 Pro, 64 GB",
+        "target_description": "Native 64 GiB host profile",
+        "ram_gb": 64
+      },
+      "session": {
+        "state_dir": "./.local/kowalski",
+        "context_tokens": 8192,
+        "output_tokens": 2048,
+        "token_margin": 128,
+        "request_timeout_seconds": 300,
+        "startup_timeout_seconds": 300,
+        "auto_probe": true
+      },
+      "dashboard": {
+        "auto_start": true,
+        "refresh_seconds": 0.5
+      },
+      "claude": {
+        "timeout_seconds": 900,
+        "max_turns": 12,
+        "tools": [
+          "Read",
+          "Edit",
+          "Write",
+          "Glob"
+        ],
+        "compaction": "disabled"
+      },
+      "evaluations": {
+        "repo": "./local-coding-agent-evals",
+        "remote": "https://github.com/popoloni/local-coding-agent-evals.git",
+        "ref": "main",
+        "speed_words": [
+          128,
+          512,
+          1024
+        ],
+        "speed_output_tokens": 256,
+        "reasoning_output_tokens": 768,
+        "verifier_timeout_seconds": 120
+      },
+      "models": {
+        "bonsai-ternary": {
+          "type": "mlx_packed",
+          "target": "~/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+          "runtime_python": "~/LocalAI/qwen-bonsai-lab/venv-ternary/bin/python",
+          "source": "inductiveML/Ternary-Bonsai-27B-mlx-lossless-1.75bpw",
+          "checkpoint_code_sha256": "0123aab234bfc62cb71bb621c0e8e64a6a6550fcb6e2dfd2a3654fadd56c0745",
+          "description": "Packed ternary Bonsai; custom code needs one-time hash-bound approval.",
+          "temp": 0.7,
+          "top_p": 0.95,
+          "top_k": 20,
+          "prefill_step_size": 128,
+          "prompt_cache_entries": 1
+        },
+        "qwen38-iq2s": {
+          "type": "llamacpp_iq2",
+          "target": "~/LocalAI/qwen-bonsai-lab/models/qwen38-iq2s/Qwen3.8-27B-UD-IQ2_S.gguf",
+          "runtime_executable": "/opt/homebrew/bin/llama-server",
+          "source": "unsloth/Qwen3.8-27B-GGUF / Qwen3.8-27B-UD-IQ2_S.gguf",
+          "description": "Selected Qwen3.8 IQ2_S GGUF; no draft or expert offload.",
+          "temp": 0.7,
+          "top_p": 0.8,
+          "top_k": 20,
+          "presence_penalty": 1.5,
+          "repeat_penalty": 1.0,
+          "prefill_step_size": 128,
+          "host_cache_mib": 256
+        },
+        "dflash-qwen27b-dense": {
+          "type": "dflash",
+          "target": "mlx-community/Qwen3.6-27B-4bit",
+          "draft": "z-lab/Qwen3.6-27B-DFlash",
+          "verify_mode": "adaptive",
+          "max_tokens": 8192,
+          "temp": 0.2,
+          "chat_template_args": {
+            "enable_thinking": false
+          },
+          "cache_max_entries": 64,
+          "cache_max_bytes": "12GB",
+          "max_snapshot_tokens": 32000,
+          "ram_required_gb": 48,
+          "description": "Dense 27B with DFlash speculative decoding"
+        },
+        "dflash-ornith35b-moe": {
+          "type": "dflash",
+          "target": "mlx-community/Ornith-1.0-35B-4bit",
+          "draft": "z-lab/Qwen3.6-35B-A3B-DFlash",
+          "verify_mode": "adaptive",
+          "max_tokens": 8192,
+          "temp": 0.2,
+          "chat_template_args": {
+            "enable_thinking": false
+          },
+          "cache_max_entries": 64,
+          "cache_max_bytes": "12GB",
+          "max_snapshot_tokens": 32000,
+          "ram_required_gb": 48,
+          "description": "Ornith-1.0-35B Mix of Experts with DFlash speculative decoding"
+        },
+        "dflash-qwen35b-moe": {
+          "type": "dflash",
+          "target": "mlx-community/Qwen3.6-35B-A3B-4bit",
+          "draft": "z-lab/Qwen3.6-35B-A3B-DFlash",
+          "verify_mode": "adaptive",
+          "max_tokens": 8192,
+          "temp": 0.2,
+          "chat_template_args": {
+            "enable_thinking": false
+          },
+          "cache_max_entries": 64,
+          "cache_max_bytes": "12GB",
+          "max_snapshot_tokens": 32000,
+          "ram_required_gb": 56,
+          "best_for": "decode",
+          "description": "MoE 35B-A3B 4bit with DFlash speculative decoding"
+        },
+        "dflash-gemma4-12b": {
+          "type": "dflash",
+          "target": "mlx-community/gemma-4-12B-it-4bit",
+          "draft": "z-lab/gemma4-12B-it-DFlash",
+          "verify_mode": "adaptive",
+          "max_tokens": 8192,
+          "temp": 0.2,
+          "chat_template_args": {
+            "enable_thinking": false
+          },
+          "cache_max_entries": 64,
+          "cache_max_bytes": "12GB",
+          "max_snapshot_tokens": 16000,
+          "ram_required_gb": 16,
+          "best_for": "decode",
+          "description": "Dense 12B with DFlash speculative decoding"
+        },
+        "mlx-gemma4-12b": {
+          "type": "mlx",
+          "target": "mlx-community/gemma-4-12b-coder-fable5-composer2.5-4bit",
+          "draft": null,
+          "max_tokens": 1024,
+          "temp": 0.2,
+          "chat_template_args": {
+            "enable_thinking": false
+          },
+          "prompt_concurrency": 1,
+          "prefill_step_size": 2048,
+          "cache_max_entries": 64,
+          "cache_max_bytes": "8GB",
+          "ram_required_gb": 8,
+          "best_for": "quality",
+          "description": "Dense 12B on pure MLX server without DFlash"
+        },
+        "mlx-ornith35b": {
+          "type": "mlx",
+          "target": "mlx-community/Ornith-1.0-35B-4bit",
+          "draft": null,
+          "max_tokens": 8192,
+          "temp": 0.2,
+          "chat_template_args": {
+            "enable_thinking": false
+          },
+          "prompt_concurrency": 1,
+          "prefill_step_size": 4096,
+          "cache_max_entries": 64,
+          "cache_max_bytes": "16GB",
+          "ram_required_gb": 16,
+          "best_for": "quality",
+          "description": "Dense 35B on pure MLX server without DFlash"
+        },
+        "turboquant-qwen35b-moe": {
+          "type": "turboquant",
+          "target": "manjunathshiva/Qwen3.6-35B-A3B-tq3-g32",
+          "draft": null,
+          "kv_k_bits": 8,
+          "kv_v_bits": 3,
+          "kv_min_tokens": 128,
+          "prompt_concurrency": 1,
+          "max_tokens": 8192,
+          "temp": 0.2,
+          "ram_required_gb": 24,
+          "best_for": "agentic",
+          "description": "Sparse MoE 35B / ~3B active"
+        }
+      },
+      "resources": {
+        "enabled": true,
+        "target_ram_gib": 64,
+        "os_reserve_gib": 8,
+        "native_limit_gib": 50,
+        "mlx_memory_gib": 46,
+        "mlx_cache_mib": 512,
+        "poll_seconds": 0.25,
+        "max_swap_growth_gib": 1,
+        "min_host_available_gib": 4
+      },
+      "headroom": {
+        "enabled": true,
+        "executable": "/Users/enricopapalini/headroom-env/bin/headroom",
+        "port": 8789,
+        "guard_port": 8788,
+        "code_aware": true
+      },
+      "workflow": {
+        "startup": "loop",
+        "task_timeout_seconds": 900,
+        "allow_agent_edits": false,
+        "allow_verification_code": true,
+        "workspace_approved": true,
+        "stop_server_on_complete": false
+      },
+      "loop_mode": "plan",
+      "max_retries": 3,
+      "max_resumes": 1,
+      "retry_policy": {
+        "direct_to_agent": false,
+        "agent_to_direct": false,
+        "outcomes": [
+          "VERIFY_FAILED",
+          "BAD_OUTPUT",
+          "FORMAT_ERROR",
+          "OUTPUT_LIMIT",
+          "CONTEXT_LIMIT"
+        ],
+        "max_switches": 1
+      },
+      "plan_file": "/Users/enricopapalini/LocalAI/kowalski-unified/experiments/pacman-dflash-qwen27b-dense-direct-20261009T192633494699Z/plan.json",
+      "legacy_runtime_python": "/Users/enricopapalini/local-llm-workspace/env/bin/python",
+      "configuration_profiles": {
+        "schema_version": 1,
+        "active": "precedente",
+        "profiles": {
+          "precedente": {
+            "schema_version": 2,
+            "runtime_mode": "managed_local",
+            "active_model": "dflash-qwen27b-dense",
+            "dev_root": "/Users/enricopapalini/LocalAI/kowalski-unified/experiments/pacman-dflash-qwen27b-dense-direct-20261009T192633494699Z/workspace",
+            "local_host": "127.0.0.1",
+            "inference_port": 8787,
+            "gateway_port": 8790,
+            "log_dir": "./logs",
+            "hardware": {
+              "host_description": "M2 Pro, 64 GB",
+              "target_description": "Native 64 GiB host profile",
+              "ram_gb": 64
+            },
+            "session": {
+              "state_dir": "./.local/kowalski",
+              "context_tokens": 8192,
+              "output_tokens": 2048,
+              "token_margin": 128,
+              "request_timeout_seconds": 300,
+              "startup_timeout_seconds": 300,
+              "auto_probe": true
+            },
+            "dashboard": {
+              "auto_start": true,
+              "refresh_seconds": 0.5
+            },
+            "claude": {
+              "timeout_seconds": 900,
+              "max_turns": 12,
+              "tools": [
+                "Read",
+                "Edit",
+                "Write",
+                "Glob"
+              ],
+              "compaction": "disabled"
+            },
+            "evaluations": {
+              "repo": "./local-coding-agent-evals",
+              "remote": "https://github.com/popoloni/local-coding-agent-evals.git",
+              "ref": "main",
+              "speed_words": [
+                128,
+                512,
+                1024
+              ],
+              "speed_output_tokens": 256,
+              "reasoning_output_tokens": 768,
+              "verifier_timeout_seconds": 120
+            },
+            "models": {
+              "bonsai-ternary": {
+                "type": "mlx_packed",
+                "target": "~/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+                "runtime_python": "~/LocalAI/qwen-bonsai-lab/venv-ternary/bin/python",
+                "source": "inductiveML/Ternary-Bonsai-27B-mlx-lossless-1.75bpw",
+                "checkpoint_code_sha256": "0123aab234bfc62cb71bb621c0e8e64a6a6550fcb6e2dfd2a3654fadd56c0745",
+                "description": "Packed ternary Bonsai; custom code needs one-time hash-bound approval.",
+                "temp": 0.7,
+                "top_p": 0.95,
+                "top_k": 20,
+                "prefill_step_size": 128,
+                "prompt_cache_entries": 1
+              },
+              "qwen38-iq2s": {
+                "type": "llamacpp_iq2",
+                "target": "~/LocalAI/qwen-bonsai-lab/models/qwen38-iq2s/Qwen3.8-27B-UD-IQ2_S.gguf",
+                "runtime_executable": "/opt/homebrew/bin/llama-server",
+                "source": "unsloth/Qwen3.8-27B-GGUF / Qwen3.8-27B-UD-IQ2_S.gguf",
+                "description": "Selected Qwen3.8 IQ2_S GGUF; no draft or expert offload.",
+                "temp": 0.7,
+                "top_p": 0.8,
+                "top_k": 20,
+                "presence_penalty": 1.5,
+                "repeat_penalty": 1.0,
+                "prefill_step_size": 128,
+                "host_cache_mib": 256
+              },
+              "dflash-qwen27b-dense": {
+                "type": "dflash",
+                "target": "mlx-community/Qwen3.6-27B-4bit",
+                "draft": "z-lab/Qwen3.6-27B-DFlash",
+                "verify_mode": "adaptive",
+                "max_tokens": 8192,
+                "temp": 0.2,
+                "chat_template_args": {
+                  "enable_thinking": false
+                },
+                "cache_max_entries": 64,
+                "cache_max_bytes": "12GB",
+                "max_snapshot_tokens": 32000,
+                "ram_required_gb": 48,
+                "description": "Dense 27B with DFlash speculative decoding"
+              },
+              "dflash-ornith35b-moe": {
+                "type": "dflash",
+                "target": "mlx-community/Ornith-1.0-35B-4bit",
+                "draft": "z-lab/Qwen3.6-35B-A3B-DFlash",
+                "verify_mode": "adaptive",
+                "max_tokens": 8192,
+                "temp": 0.2,
+                "chat_template_args": {
+                  "enable_thinking": false
+                },
+                "cache_max_entries": 64,
+                "cache_max_bytes": "12GB",
+                "max_snapshot_tokens": 32000,
+                "ram_required_gb": 48,
+                "description": "Ornith-1.0-35B Mix of Experts with DFlash speculative decoding"
+              },
+              "dflash-qwen35b-moe": {
+                "type": "dflash",
+                "target": "mlx-community/Qwen3.6-35B-A3B-4bit",
+                "draft": "z-lab/Qwen3.6-35B-A3B-DFlash",
+                "verify_mode": "adaptive",
+                "max_tokens": 8192,
+                "temp": 0.2,
+                "chat_template_args": {
+                  "enable_thinking": false
+                },
+                "cache_max_entries": 64,
+                "cache_max_bytes": "12GB",
+                "max_snapshot_tokens": 32000,
+                "ram_required_gb": 56,
+                "best_for": "decode",
+                "description": "MoE 35B-A3B 4bit with DFlash speculative decoding"
+              },
+              "dflash-gemma4-12b": {
+                "type": "dflash",
+                "target": "mlx-community/gemma-4-12B-it-4bit",
+                "draft": "z-lab/gemma4-12B-it-DFlash",
+                "verify_mode": "adaptive",
+                "max_tokens": 8192,
+                "temp": 0.2,
+                "chat_template_args": {
+                  "enable_thinking": false
+                },
+                "cache_max_entries": 64,
+                "cache_max_bytes": "12GB",
+                "max_snapshot_tokens": 16000,
+                "ram_required_gb": 16,
+                "best_for": "decode",
+                "description": "Dense 12B with DFlash speculative decoding"
+              },
+              "mlx-gemma4-12b": {
+                "type": "mlx",
+                "target": "mlx-community/gemma-4-12b-coder-fable5-composer2.5-4bit",
+                "draft": null,
+                "max_tokens": 1024,
+                "temp": 0.2,
+                "chat_template_args": {
+                  "enable_thinking": false
+                },
+                "prompt_concurrency": 1,
+                "prefill_step_size": 2048,
+                "cache_max_entries": 64,
+                "cache_max_bytes": "8GB",
+                "ram_required_gb": 8,
+                "best_for": "quality",
+                "description": "Dense 12B on pure MLX server without DFlash"
+              },
+              "mlx-ornith35b": {
+                "type": "mlx",
+                "target": "mlx-community/Ornith-1.0-35B-4bit",
+                "draft": null,
+                "max_tokens": 8192,
+                "temp": 0.2,
+                "chat_template_args": {
+                  "enable_thinking": false
+                },
+                "prompt_concurrency": 1,
+                "prefill_step_size": 4096,
+                "cache_max_entries": 64,
+                "cache_max_bytes": "16GB",
+                "ram_required_gb": 16,
+                "best_for": "quality",
+                "description": "Dense 35B on pure MLX server without DFlash"
+              },
+              "turboquant-qwen35b-moe": {
+                "type": "turboquant",
+                "target": "manjunathshiva/Qwen3.6-35B-A3B-tq3-g32",
+                "draft": null,
+                "kv_k_bits": 8,
+                "kv_v_bits": 3,
+                "kv_min_tokens": 128,
+                "prompt_concurrency": 1,
+                "max_tokens": 8192,
+                "temp": 0.2,
+                "ram_required_gb": 24,
+                "best_for": "agentic",
+                "description": "Sparse MoE 35B / ~3B active"
+              }
+            },
+            "resources": {
+              "enabled": true,
+              "target_ram_gib": 64,
+              "os_reserve_gib": 8,
+              "native_limit_gib": 50,
+              "mlx_memory_gib": 46,
+              "mlx_cache_mib": 512,
+              "poll_seconds": 0.25,
+              "max_swap_growth_gib": 1,
+              "min_host_available_gib": 4
+            },
+            "headroom": {
+              "enabled": true,
+              "executable": "/Users/enricopapalini/headroom-env/bin/headroom",
+              "port": 8789,
+              "guard_port": 8788,
+              "code_aware": true
+            },
+            "workflow": {
+              "startup": "loop",
+              "task_timeout_seconds": 900,
+              "allow_agent_edits": false,
+              "allow_verification_code": true,
+              "workspace_approved": true,
+              "stop_server_on_complete": false
+            },
+            "loop_mode": "plan",
+            "max_retries": 3,
+            "max_resumes": 1,
+            "retry_policy": {
+              "direct_to_agent": false,
+              "agent_to_direct": false,
+              "outcomes": [
+                "VERIFY_FAILED",
+                "BAD_OUTPUT",
+                "FORMAT_ERROR",
+                "OUTPUT_LIMIT",
+                "CONTEXT_LIMIT"
+              ],
+              "max_switches": 1
+            },
+            "plan_file": "/Users/enricopapalini/LocalAI/kowalski-unified/experiments/pacman-dflash-qwen27b-dense-direct-20261009T192633494699Z/plan.json",
+            "legacy_runtime_python": "/Users/enricopapalini/local-llm-workspace/env/bin/python"
+          },
+          "omlx-64g": {
+            "schema_version": 2,
+            "runtime_mode": "managed_local",
+            "active_model": "qwen38-mlx3-omlx",
+            "dev_root": "/Users/enricopapalini/LocalAI/kowalski-unified/experiments/pacman-dflash-qwen27b-dense-direct-20261009T192633494699Z/workspace",
+            "local_host": "127.0.0.1",
+            "inference_port": 8787,
+            "gateway_port": 8790,
+            "log_dir": "./logs",
+            "hardware": {
+              "target_description": "local-64g explicit capacity policy; no hardware emulation",
+              "ram_gb": 64
+            },
+            "session": {
+              "state_dir": "./.local/kowalski",
+              "context_tokens": 32768,
+              "output_tokens": 4096,
+              "token_margin": 128,
+              "request_timeout_seconds": 300,
+              "startup_timeout_seconds": 300,
+              "auto_probe": false,
+              "context_profile": "local-64g"
+            },
+            "dashboard": {
+              "auto_start": true,
+              "refresh_seconds": 0.5
+            },
+            "claude": {
+              "timeout_seconds": 900,
+              "max_turns": 12,
+              "tools": [
+                "Read",
+                "Edit",
+                "Write",
+                "Glob"
+              ],
+              "compaction": "auto"
+            },
+            "evaluations": {
+              "repo": "./local-coding-agent-evals",
+              "remote": "https://github.com/popoloni/local-coding-agent-evals.git",
+              "ref": "main",
+              "speed_words": [
+                128,
+                512,
+                1024
+              ],
+              "speed_output_tokens": 256,
+              "reasoning_output_tokens": 768,
+              "verifier_timeout_seconds": 120
+            },
+            "models": {
+              "bonsai-ternary": {
+                "type": "mlx_packed",
+                "target": "~/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+                "runtime_python": "~/LocalAI/qwen-bonsai-lab/venv-ternary/bin/python",
+                "source": "inductiveML/Ternary-Bonsai-27B-mlx-lossless-1.75bpw",
+                "checkpoint_code_sha256": "0123aab234bfc62cb71bb621c0e8e64a6a6550fcb6e2dfd2a3654fadd56c0745",
+                "description": "Packed ternary Bonsai; custom code needs one-time hash-bound approval.",
+                "temp": 0.7,
+                "top_p": 0.95,
+                "top_k": 20,
+                "prefill_step_size": 128,
+                "prompt_cache_entries": 1
+              },
+              "qwen38-iq2s": {
+                "type": "llamacpp_iq2",
+                "target": "~/LocalAI/qwen-bonsai-lab/models/qwen38-iq2s/Qwen3.8-27B-UD-IQ2_S.gguf",
+                "runtime_executable": "/opt/homebrew/bin/llama-server",
+                "source": "unsloth/Qwen3.8-27B-GGUF / Qwen3.8-27B-UD-IQ2_S.gguf",
+                "description": "Selected Qwen3.8 IQ2_S GGUF; no draft or expert offload.",
+                "temp": 0.7,
+                "top_p": 0.8,
+                "top_k": 20,
+                "presence_penalty": 1.5,
+                "repeat_penalty": 1.0,
+                "prefill_step_size": 128,
+                "host_cache_mib": 256
+              },
+              "dflash-qwen27b-dense": {
+                "type": "dflash",
+                "target": "mlx-community/Qwen3.6-27B-4bit",
+                "draft": "z-lab/Qwen3.6-27B-DFlash",
+                "verify_mode": "adaptive",
+                "max_tokens": 8192,
+                "temp": 0.2,
+                "chat_template_args": {
+                  "enable_thinking": false
+                },
+                "cache_max_entries": 64,
+                "cache_max_bytes": "12GB",
+                "max_snapshot_tokens": 32000,
+                "ram_required_gb": 48,
+                "description": "Dense 27B with DFlash speculative decoding"
+              },
+              "dflash-ornith35b-moe": {
+                "type": "dflash",
+                "target": "mlx-community/Ornith-1.0-35B-4bit",
+                "draft": "z-lab/Qwen3.6-35B-A3B-DFlash",
+                "verify_mode": "adaptive",
+                "max_tokens": 8192,
+                "temp": 0.2,
+                "chat_template_args": {
+                  "enable_thinking": false
+                },
+                "cache_max_entries": 64,
+                "cache_max_bytes": "12GB",
+                "max_snapshot_tokens": 32000,
+                "ram_required_gb": 48,
+                "description": "Ornith-1.0-35B Mix of Experts with DFlash speculative decoding"
+              },
+              "dflash-qwen35b-moe": {
+                "type": "dflash",
+                "target": "mlx-community/Qwen3.6-35B-A3B-4bit",
+                "draft": "z-lab/Qwen3.6-35B-A3B-DFlash",
+                "verify_mode": "adaptive",
+                "max_tokens": 8192,
+                "temp": 0.2,
+                "chat_template_args": {
+                  "enable_thinking": false
+                },
+                "cache_max_entries": 64,
+                "cache_max_bytes": "12GB",
+                "max_snapshot_tokens": 32000,
+                "ram_required_gb": 56,
+                "best_for": "decode",
+                "description": "MoE 35B-A3B 4bit with DFlash speculative decoding"
+              },
+              "dflash-gemma4-12b": {
+                "type": "dflash",
+                "target": "mlx-community/gemma-4-12B-it-4bit",
+                "draft": "z-lab/gemma4-12B-it-DFlash",
+                "verify_mode": "adaptive",
+                "max_tokens": 8192,
+                "temp": 0.2,
+                "chat_template_args": {
+                  "enable_thinking": false
+                },
+                "cache_max_entries": 64,
+                "cache_max_bytes": "12GB",
+                "max_snapshot_tokens": 16000,
+                "ram_required_gb": 16,
+                "best_for": "decode",
+                "description": "Dense 12B with DFlash speculative decoding"
+              },
+              "mlx-gemma4-12b": {
+                "type": "mlx",
+                "target": "mlx-community/gemma-4-12b-coder-fable5-composer2.5-4bit",
+                "draft": null,
+                "max_tokens": 1024,
+                "temp": 0.2,
+                "chat_template_args": {
+                  "enable_thinking": false
+                },
+                "prompt_concurrency": 1,
+                "prefill_step_size": 2048,
+                "cache_max_entries": 64,
+                "cache_max_bytes": "8GB",
+                "ram_required_gb": 8,
+                "best_for": "quality",
+                "description": "Dense 12B on pure MLX server without DFlash"
+              },
+              "mlx-ornith35b": {
+                "type": "mlx",
+                "target": "mlx-community/Ornith-1.0-35B-4bit",
+                "draft": null,
+                "max_tokens": 8192,
+                "temp": 0.2,
+                "chat_template_args": {
+                  "enable_thinking": false
+                },
+                "prompt_concurrency": 1,
+                "prefill_step_size": 4096,
+                "cache_max_entries": 64,
+                "cache_max_bytes": "16GB",
+                "ram_required_gb": 16,
+                "best_for": "quality",
+                "description": "Dense 35B on pure MLX server without DFlash"
+              },
+              "turboquant-qwen35b-moe": {
+                "type": "turboquant",
+                "target": "manjunathshiva/Qwen3.6-35B-A3B-tq3-g32",
+                "draft": null,
+                "kv_k_bits": 8,
+                "kv_v_bits": 3,
+                "kv_min_tokens": 128,
+                "prompt_concurrency": 1,
+                "max_tokens": 8192,
+                "temp": 0.2,
+                "ram_required_gb": 24,
+                "best_for": "agentic",
+                "description": "Sparse MoE 35B / ~3B active"
+              },
+              "qwen38-mlx3-omlx": {
+                "type": "omlx",
+                "ownership": "external",
+                "base_url": "http://127.0.0.1:8000/v1",
+                "api_model": "qwen38-mlx3",
+                "target": "/Users/enricopapalini/LocalAI/qwen-bonsai-lab/models/qwen38-mlx3",
+                "tokenizer_path": "/Users/enricopapalini/LocalAI/qwen-bonsai-lab/models/qwen38-mlx3",
+                "auth": "bearer",
+                "source": "lukaskremla/Qwen3.8-27B-3bit-MLX-TextOnly",
+                "description": "Qwen3.8 MLX 3-bit via externally managed oMLX; live acceptance pending.",
+                "temp": 0.7,
+                "top_p": 0.8,
+                "top_k": 20,
+                "api_key_file": "/Users/enricopapalini/.config/local-llm/omlx.key"
+              }
+            },
+            "resources": {
+              "enabled": true,
+              "target_ram_gib": 64,
+              "os_reserve_gib": 8,
+              "native_limit_gib": 50,
+              "mlx_memory_gib": 46,
+              "mlx_cache_mib": 512,
+              "poll_seconds": 0.25,
+              "max_swap_growth_gib": 1,
+              "min_host_available_gib": 4,
+              "native_limit_tolerance_percent": 10
+            },
+            "headroom": {
+              "enabled": false,
+              "executable": "/Users/enricopapalini/headroom-env/bin/headroom",
+              "port": 8789,
+              "guard_port": 8788,
+              "code_aware": true
+            },
+            "workflow": {
+              "startup": "serve",
+              "task_timeout_seconds": 900,
+              "allow_agent_edits": false,
+              "allow_verification_code": false,
+              "workspace_approved": false,
+              "stop_server_on_complete": false
+            },
+            "loop_mode": "plan",
+            "max_retries": 3,
+            "max_resumes": 1,
+            "retry_policy": {
+              "direct_to_agent": false,
+              "agent_to_direct": false,
+              "outcomes": [
+                "VERIFY_FAILED",
+                "BAD_OUTPUT",
+                "FORMAT_ERROR",
+                "OUTPUT_LIMIT",
+                "CONTEXT_LIMIT"
+              ],
+              "max_switches": 1
+            },
+            "plan_file": "/Users/enricopapalini/LocalAI/kowalski-unified/experiments/pacman-dflash-qwen27b-dense-direct-20261009T192633494699Z/plan.json",
+            "legacy_runtime_python": "/Users/enricopapalini/local-llm-workspace/env/bin/python"
+          },
+          "omlx-16g": {
+            "schema_version": 2,
+            "runtime_mode": "managed_local",
+            "active_model": "qwen38-mlx3-omlx",
+            "dev_root": "/Users/enricopapalini/LocalAI/kowalski-unified/experiments/pacman-dflash-qwen27b-dense-direct-20261009T192633494699Z/workspace",
+            "local_host": "127.0.0.1",
+            "inference_port": 8787,
+            "gateway_port": 8790,
+            "log_dir": "./logs",
+            "hardware": {
+              "target_description": "local-16g explicit capacity policy; no hardware emulation",
+              "ram_gb": 16
+            },
+            "session": {
+              "state_dir": "./.local/kowalski",
+              "context_tokens": 8192,
+              "output_tokens": 2048,
+              "token_margin": 128,
+              "request_timeout_seconds": 300,
+              "startup_timeout_seconds": 300,
+              "auto_probe": false,
+              "context_profile": "local-16g"
+            },
+            "dashboard": {
+              "auto_start": true,
+              "refresh_seconds": 0.5
+            },
+            "claude": {
+              "timeout_seconds": 900,
+              "max_turns": 12,
+              "tools": [
+                "Read",
+                "Edit",
+                "Write",
+                "Glob"
+              ],
+              "compaction": "auto"
+            },
+            "evaluations": {
+              "repo": "./local-coding-agent-evals",
+              "remote": "https://github.com/popoloni/local-coding-agent-evals.git",
+              "ref": "main",
+              "speed_words": [
+                128,
+                512,
+                1024
+              ],
+              "speed_output_tokens": 256,
+              "reasoning_output_tokens": 768,
+              "verifier_timeout_seconds": 120
+            },
+            "models": {
+              "bonsai-ternary": {
+                "type": "mlx_packed",
+                "target": "~/LocalAI/qwen-bonsai-lab/models/bonsai-ternary",
+                "runtime_python": "~/LocalAI/qwen-bonsai-lab/venv-ternary/bin/python",
+                "source": "inductiveML/Ternary-Bonsai-27B-mlx-lossless-1.75bpw",
+                "checkpoint_code_sha256": "0123aab234bfc62cb71bb621c0e8e64a6a6550fcb6e2dfd2a3654fadd56c0745",
+                "description": "Packed ternary Bonsai; custom code needs one-time hash-bound approval.",
+                "temp": 0.7,
+                "top_p": 0.95,
+                "top_k": 20,
+                "prefill_step_size": 128,
+                "prompt_cache_entries": 1
+              },
+              "qwen38-iq2s": {
+                "type": "llamacpp_iq2",
+                "target": "~/LocalAI/qwen-bonsai-lab/models/qwen38-iq2s/Qwen3.8-27B-UD-IQ2_S.gguf",
+                "runtime_executable": "/opt/homebrew/bin/llama-server",
+                "source": "unsloth/Qwen3.8-27B-GGUF / Qwen3.8-27B-UD-IQ2_S.gguf",
+                "description": "Selected Qwen3.8 IQ2_S GGUF; no draft or expert offload.",
+                "temp": 0.7,
+                "top_p": 0.8,
+                "top_k": 20,
+                "presence_penalty": 1.5,
+                "repeat_penalty": 1.0,
+                "prefill_step_size": 128,
+                "host_cache_mib": 256
+              },
+              "dflash-qwen27b-dense": {
+                "type": "dflash",
+                "target": "mlx-community/Qwen3.6-27B-4bit",
+                "draft": "z-lab/Qwen3.6-27B-DFlash",
+                "verify_mode": "adaptive",
+                "max_tokens": 8192,
+                "temp": 0.2,
+                "chat_template_args": {
+                  "enable_thinking": false
+                },
+                "cache_max_entries": 64,
+                "cache_max_bytes": "12GB",
+                "max_snapshot_tokens": 32000,
+                "ram_required_gb": 48,
+                "description": "Dense 27B with DFlash speculative decoding"
+              },
+              "dflash-ornith35b-moe": {
+                "type": "dflash",
+                "target": "mlx-community/Ornith-1.0-35B-4bit",
+                "draft": "z-lab/Qwen3.6-35B-A3B-DFlash",
+                "verify_mode": "adaptive",
+                "max_tokens": 8192,
+                "temp": 0.2,
+                "chat_template_args": {
+                  "enable_thinking": false
+                },
+                "cache_max_entries": 64,
+                "cache_max_bytes": "12GB",
+                "max_snapshot_tokens": 32000,
+                "ram_required_gb": 48,
+                "description": "Ornith-1.0-35B Mix of Experts with DFlash speculative decoding"
+              },
+              "dflash-qwen35b-moe": {
+                "type": "dflash",
+                "target": "mlx-community/Qwen3.6-35B-A3B-4bit",
+                "draft": "z-lab/Qwen3.6-35B-A3B-DFlash",
+                "verify_mode": "adaptive",
+                "max_tokens": 8192,
+                "temp": 0.2,
+                "chat_template_args": {
+                  "enable_thinking": false
+                },
+                "cache_max_entries": 64,
+                "cache_max_bytes": "12GB",
+                "max_snapshot_tokens": 32000,
+                "ram_required_gb": 56,
+                "best_for": "decode",
+                "description": "MoE 35B-A3B 4bit with DFlash speculative decoding"
+              },
+              "dflash-gemma4-12b": {
+                "type": "dflash",
+                "target": "mlx-community/gemma-4-12B-it-4bit",
+                "draft": "z-lab/gemma4-12B-it-DFlash",
+                "verify_mode": "adaptive",
+                "max_tokens": 8192,
+                "temp": 0.2,
+                "chat_template_args": {
+                  "enable_thinking": false
+                },
+                "cache_max_entries": 64,
+                "cache_max_bytes": "12GB",
+                "max_snapshot_tokens": 16000,
+                "ram_required_gb": 16,
+                "best_for": "decode",
+                "description": "Dense 12B with DFlash speculative decoding"
+              },
+              "mlx-gemma4-12b": {
+                "type": "mlx",
+                "target": "mlx-community/gemma-4-12b-coder-fable5-composer2.5-4bit",
+                "draft": null,
+                "max_tokens": 1024,
+                "temp": 0.2,
+                "chat_template_args": {
+                  "enable_thinking": false
+                },
+                "prompt_concurrency": 1,
+                "prefill_step_size": 2048,
+                "cache_max_entries": 64,
+                "cache_max_bytes": "8GB",
+                "ram_required_gb": 8,
+                "best_for": "quality",
+                "description": "Dense 12B on pure MLX server without DFlash"
+              },
+              "mlx-ornith35b": {
+                "type": "mlx",
+                "target": "mlx-community/Ornith-1.0-35B-4bit",
+                "draft": null,
+                "max_tokens": 8192,
+                "temp": 0.2,
+                "chat_template_args": {
+                  "enable_thinking": false
+                },
+                "prompt_concurrency": 1,
+                "prefill_step_size": 4096,
+                "cache_max_entries": 64,
+                "cache_max_bytes": "16GB",
+                "ram_required_gb": 16,
+                "best_for": "quality",
+                "description": "Dense 35B on pure MLX server without DFlash"
+              },
+              "turboquant-qwen35b-moe": {
+                "type": "turboquant",
+                "target": "manjunathshiva/Qwen3.6-35B-A3B-tq3-g32",
+                "draft": null,
+                "kv_k_bits": 8,
+                "kv_v_bits": 3,
+                "kv_min_tokens": 128,
+                "prompt_concurrency": 1,
+                "max_tokens": 8192,
+                "temp": 0.2,
+                "ram_required_gb": 24,
+                "best_for": "agentic",
+                "description": "Sparse MoE 35B / ~3B active"
+              },
+              "qwen38-mlx3-omlx": {
+                "type": "omlx",
+                "ownership": "external",
+                "base_url": "http://127.0.0.1:8000/v1",
+                "api_model": "qwen38-mlx3",
+                "target": "/Users/enricopapalini/LocalAI/qwen-bonsai-lab/models/qwen38-mlx3",
+                "tokenizer_path": "/Users/enricopapalini/LocalAI/qwen-bonsai-lab/models/qwen38-mlx3",
+                "auth": "bearer",
+                "source": "lukaskremla/Qwen3.8-27B-3bit-MLX-TextOnly",
+                "description": "Qwen3.8 MLX 3-bit via externally managed oMLX; live acceptance pending.",
+                "temp": 0.7,
+                "top_p": 0.8,
+                "top_k": 20,
+                "api_key_file": "/Users/enricopapalini/.config/local-llm/omlx.key"
+              }
+            },
+            "resources": {
+              "enabled": true,
+              "target_ram_gib": 16,
+              "os_reserve_gib": 4,
+              "native_limit_gib": 10,
+              "mlx_memory_gib": 9,
+              "mlx_cache_mib": 256,
+              "poll_seconds": 0.25,
+              "max_swap_growth_gib": 0.25,
+              "min_host_available_gib": 2,
+              "native_limit_tolerance_percent": 10
+            },
+            "headroom": {
+              "enabled": false,
+              "executable": "/Users/enricopapalini/headroom-env/bin/headroom",
+              "port": 8789,
+              "guard_port": 8788,
+              "code_aware": true
+            },
+            "workflow": {
+              "startup": "serve",
+              "task_timeout_seconds": 900,
+              "allow_agent_edits": false,
+              "allow_verification_code": false,
+              "workspace_approved": false,
+              "stop_server_on_complete": false
+            },
+            "loop_mode": "plan",
+            "max_retries": 3,
+            "max_resumes": 1,
+            "retry_policy": {
+              "direct_to_agent": false,
+              "agent_to_direct": false,
+              "outcomes": [
+                "VERIFY_FAILED",
+                "BAD_OUTPUT",
+                "FORMAT_ERROR",
+                "OUTPUT_LIMIT",
+                "CONTEXT_LIMIT"
+              ],
+              "max_switches": 1
+            },
+            "plan_file": "/Users/enricopapalini/LocalAI/kowalski-unified/experiments/pacman-dflash-qwen27b-dense-direct-20261009T192633494699Z/plan.json",
+            "legacy_runtime_python": "/Users/enricopapalini/local-llm-workspace/env/bin/python"
+          }
+        },
+        "previous": null
+      }
+    },
+    "semantics": "Full snapshot replacement, exact model registry, retained profile catalog and one reversible previous snapshot.",
+    "commands_after_review": [
+      "env/bin/llmstack profile save precedente",
+      "env/bin/python -m llmstack.tools.configure_omlx --profile local-64g --save-as omlx-64g --apply",
+      "env/bin/python -m llmstack.tools.configure_omlx --profile local-16g --save-as omlx-16g --apply",
+      "env/bin/llmstack profile use omlx-64g",
+      "env/bin/llmstack profile use omlx-64g --apply",
+      "env/bin/llmstack profile back --apply"
+    ]
+  },
+  "components_current_configuration": {
+    "components": [
+      {
+        "name": "headroom",
+        "field": "headroom.enabled",
+        "enabled": true,
+        "value": true,
+        "configurable": true,
+        "effect": "Optional prompt compression proxy; requires its configured executable and ports."
+      },
+      {
+        "name": "dashboard",
+        "field": "dashboard.auto_start",
+        "enabled": true,
+        "value": true,
+        "configurable": true,
+        "effect": "Start the dashboard with the managed session; telemetry collection remains active."
+      },
+      {
+        "name": "probe",
+        "field": "session.auto_probe",
+        "enabled": true,
+        "value": true,
+        "configurable": true,
+        "effect": "Run the startup probe automatically; manual tool gates remain mandatory."
+      },
+      {
+        "name": "resources",
+        "field": "resources.enabled",
+        "enabled": true,
+        "value": true,
+        "configurable": true,
+        "effect": "Monitor target-capacity limits; required by restored workflows and local-16g/local-64g contexts."
+      },
+      {
+        "name": "direct",
+        "field": "direct.enabled",
+        "enabled": false,
+        "value": null,
+        "configurable": false,
+        "effect": "Enable the configured standalone Pac-Man direct benchmark; not a loop executor selector."
+      },
+      {
+        "name": "agent-loop",
+        "field": "workflow.startup",
+        "enabled": true,
+        "value": "loop",
+        "configurable": true,
+        "effect": "Automatically start the restored direct/agent loop after the startup probe; off keeps manual loop invocation available. Agent tasks separately require agent-edits."
+      },
+      {
+        "name": "agent-edits",
+        "field": "workflow.allow_agent_edits",
+        "enabled": false,
+        "value": false,
+        "configurable": true,
+        "effect": "Allow the restored agent executor to edit the approved workspace."
+      },
+      {
+        "name": "verification",
+        "field": "workflow.allow_verification_code",
+        "enabled": true,
+        "value": true,
+        "configurable": true,
+        "effect": "Allow configured verification commands; required for loop startup."
+      },
+      {
+        "name": "review",
+        "field": "review_enabled",
+        "enabled": false,
+        "value": false,
+        "configurable": true,
+        "effect": "Original advisory LLM review, including its existing fail-open error behavior."
+      },
+      {
+        "name": "thinking",
+        "field": "thinking_mode",
+        "enabled": false,
+        "value": "off",
+        "configurable": false,
+        "effect": "Required off by the managed non-thinking contract."
+      },
+      {
+        "name": "compaction",
+        "field": "claude.compaction",
+        "enabled": false,
+        "value": "disabled",
+        "configurable": true,
+        "effect": "Claude client automatic compaction; native token admission stays mandatory."
+      }
+    ],
+    "mandatory": [
+      "Native context/token admission",
+      "Tool validation and tool gate before agent use",
+      "Lifecycle ownership and one in-flight request",
+      "Non-thinking mode",
+      "Resources for restored workflows/local contexts; probe, approved workspace and verification for automatic loop; edit approval for agent tasks"
+    ]
+  },
+  "action_plan": {
+    "reference": "OMLX-INTEGRATION.md#piano-dazione-aggiornato-prove-reali-isolate",
+    "order": [
+      "Complete switching/dashboard and fix/retest errors",
+      "User review before real inference",
+      "Isolated source clone and container volume; no writable original checkout",
+      "Explicit host transport/identity and Mac memory observation for local Metal oMLX",
+      "Minimal real Kowalski loops with Qwen3.8 MLX 3-bit on 64 GiB profile",
+      "Optional component matrix and separately reported 16 GiB capacity target",
+      "Stress test only following user instructions after minimal cases succeed"
+    ],
+    "preflight_observations": {
+      "docker_client_present": true,
+      "docker_daemon_reachable": false,
+      "git_metadata_present_in_current_directory": false
+    },
+    "real_inference_started": false
+  },
+  "validation": {
+    "command": "env/bin/python -m pytest -q -rs tests",
+    "passed": 849,
+    "skipped": 3,
+    "failed": 0,
+    "skipped_reason": "Tokenizer-only MLX/Bonsai checks do not apply to other parameterized backends",
+    "final_focused_passed": 27,
+    "diagnostics": "No errors found",
+    "real_model_inference": false,
+    "active_configuration_unchanged": true
+  }
+}

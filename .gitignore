@@ -1,0 +1,51 @@
+# Virtual environment
+env/
+
+# Pacman clone (has its own git repo)
+pacman_clone/
+
+# Backup
+bck/
+
+# Old files
+old/
+
+# Logs
+logs/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+
+# macOS
+.DS_Store
+
+# VSCode
+.vscode/
+*.zip
+local-llm-workspace.code-workspace
+
+# Python egg-info
+llmstack.egg-info/
+
+# M4 opt-in integration state; no keys, logs, venvs, or model paths committed
+.venv-m4/
+.local/m4/
+llmstack_m4_16gb.json
+
+.m4-integration-backups/
+
+# Unified managed runtime evidence and secrets
+.local/kowalski/
+.local/kowalski-session.lock
+
+# Generated/backup material kept on disk but not versioned (git history replaces the manual backups)
+.guide-backups/
+.update-backups/
+.config-backups/
+.pytest_cache/
+.local/omlx-review-*/
+experiments/*/workspace/
+*.bak

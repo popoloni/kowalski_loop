@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+
+body {
+    color: #000000;
+    background-color: #ffffff;
+}
+</style>
+</head>
+<body>
+    <pre style="font-family:Menlo,'DejaVu Sans Mono',consolas,'Courier New',monospace"><code style="font-family:inherit"><span style="color: #c0c0c0; text-decoration-color: #c0c0c0; background-color: #000080; font-weight: bold">╭────────────────────────────────────────────────────────────────────────────────────────╮</span>
+<span style="color: #c0c0c0; text-decoration-color: #c0c0c0; background-color: #000080; font-weight: bold">│ KOWALSKI  |  bonsai-ternary  |  READY  |  session SYNTHETIC-PR                         │</span>
+<span style="color: #c0c0c0; text-decoration-color: #c0c0c0; background-color: #000080; font-weight: bold">╰────────────────────────────────────────────────────────────────────────────────────────╯</span>
+╭─ One managed session (hist─╮╭─ Observed memory (no inven─╮╭─ Task / Claude / evaluatio─╮
+│ Configured   bonsai-ternar ││ Target RAM   16 GiB        ││ Client       loop          │
+│              y             ││ Reserved OS  4 GiB         ││ Suite        loop          │
+│ Serving      bonsai-ternar ││ Workload     8.00 GiB      ││ Stage        running       │
+│              y             ││ charged                    ││ Task         03-pellets    │
+│ Backend      mlx_packed    ││ Target       4.00 GiB      ││ Executor     agent         │
+│ Native /     8787 / 8790   ││ remaining                  ││ Attempt      2             │
+│ gateway                    ││ Peak         9.00 GiB      ││ Switch from  direct        │
+│ Context /    8192 / 2048   ││ workload                   ││ Outcome      VERIFY_FAILED │
+│ output                     ││ Installed    64.00 GiB     ││ Attempted /  2 / 5         │
+│ Tool gate    PASS          ││ RAM                        ││ planned                    │
+│ Configurati… MATCH         ││ System       30.00 GiB     ││ Pass / fail  2 / 0         │
+│ Config file  N/A           ││ available                  ││ Not run      —             │
+│ Executor     Original task ││ Swap used    0.00 GiB      ││ Rubric       Human review  │
+│ policy       mode /        ││ Native-proc… 6.00 GiB      ││              separate from │
+│              strategy +    ││ RSS                        ││              automated     │
+│              bounded       ││ GPU/unified  N/A           ││              gates         │
+│              switches      ││ allocation                 ││                            │
+│ Text / tool  True / True   ││ Power /      N/A           ││                            │
+╰────────────────────────────╯╰────────────────────────────╯╰────────────────────────────╯
+╭─── Recent requests — backend-reported decode only; no DFlash/Headroom substitution ────╮
+│ ┏━━━━━━━┳━━━━━━━━━━┳━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━┓ │
+│ ┃<span style="font-weight: bold"> Time  </span>┃<span style="font-weight: bold"> Result   </span>┃<span style="font-weight: bold">  In </span>┃<span style="font-weight: bold">  Out </span>┃<span style="font-weight: bold">  Cached </span>┃<span style="font-weight: bold">  Wall s </span>┃<span style="font-weight: bold">   Prefill s </span>┃<span style="font-weight: bold">  Decode/s </span>┃<span style="font-weight: bold"> Stop </span>┃ │
+│ ┡━━━━━━━╇━━━━━━━━━━╇━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━┩ │
+│ └───────┴──────────┴─────┴──────┴─────────┴─────────┴─────────────┴───────────┴──────┘ │
+│                                                                                        │
+│                                                                                        │
+│                                                                                        │
+│                                                                                        │
+│                                                                                        │
+│                                                                                        │
+│                                                                                        │
+│                                                                                        │
+│                                                                                        │
+│                                                                                        │
+│                                                                                        │
+│                                                                                        │
+╰────────────────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────── Evidence / diagnostics ────────────────────────────────╮
+│ 16-GB capacity-policy simulation; host chip speed/OS paging are not emulated. Sampled  │
+│ limits may overshoot.                                                                  │
+│ <span style="color: #800000; text-decoration-color: #800000; font-weight: bold">ERROR: SYNTHETIC DISPLAY TEST — not model performance or memory evidence.</span>              │
+│ Requests: 0 responses (including startup probes);  0 errors; 0 truncated.              │
+│ Rejected before inference: 0. Metrics are not coding/quality passes.                   │
+│ Observed native model: N/A (native identity unreported)                                │
+│ Runtime fingerprint: N/A (no reported runtime fingerprint)                             │
+│ Native log: not started                                                                │
+│ Decode is shown only when reported by the backend. SSE heartbeat is not TTFT.          │
+╰────────────────────────────────────────────────────────────────────────────────────────╯
+</code></pre>
+</body>
+</html>

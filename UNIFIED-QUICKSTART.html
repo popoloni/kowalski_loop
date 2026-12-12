@@ -1,0 +1,118 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kowalski: one configuration, one model, one monitored session</title><style>*{box-sizing:border-box}body{margin:0;background:#fff;color:#213746;font:18px/1.75 Georgia,serif}main{max-width:1060px;margin:36px auto 72px;padding:0 28px}h1,h2,h3,nav,.note{font-family:system-ui,sans-serif}h1{font-size:41px;line-height:1.17;letter-spacing:-.7px}h2{font-size:28px;line-height:1.3;margin-top:2.2em;border-top:1px solid #dbe5e9;padding-top:24px}h3{font-size:22px;line-height:1.4}a{color:#126e7b;text-underline-offset:3px}nav{font-size:14px;line-height:1.8;border-bottom:1px solid #dbe5e9;padding-bottom:14px}.note{font-size:15px;background:#eef7f7;border-left:4px solid #167883;padding:14px 18px;margin:26px 0}code{font:.86em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere;background:#f1f6f7;padding:.12em .28em}pre{position:relative;overflow:auto;background:#f5f8f9;border:1px solid #d6e3e6;border-left:4px solid #19777d;padding:30px 18px 18px;line-height:1.6;font-size:14px}pre code{white-space:pre;overflow-wrap:normal;background:none;padding:0}.copy{position:absolute;top:5px;right:8px;padding:3px 9px;font:12px system-ui;background:#fff;border:1px solid #b5ccd2;cursor:pointer}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;font:14px/1.65 system-ui,sans-serif}th{text-align:left;background:#edf5f6}th,td{padding:11px;border-bottom:1px solid #d4e2e6;vertical-align:top}li{margin:.5em 0}img{max-width:100%}blockquote{border-left:3px solid #93b7bc;padding-left:18px}details{font:14px/1.9 system-ui;margin:1.5em 0}summary{cursor:pointer}details a{display:block}footer{border-top:1px solid #d4e2e6;margin-top:2.5em;padding-top:16px;font:13px/1.6 system-ui}@media(max-width:640px){main{padding:0 16px;margin-top:20px}body{font-size:16px}h1{font-size:30px}h2{font-size:24px}pre{font-size:12px;padding-left:12px}table{font-size:12px}nav{font-size:12px}}</style></head><body><main><p class="note"><strong>Update 2.2:</strong> <a href="TOKEN-COUNT-FIX.html">Bonsai token-count correction and read-only local parity check</a>. No runtime reinstall or configuration change.</p><aside class="note"><strong>Monitoring audit 2.1 — 7 October 2026.</strong> Use the corrected backend-specific telemetry and read-only live verification. <a href="DASHBOARD-AUDIT.html">Read the findings, tested scope and update procedure</a>. Counts below describe the original 2.0 release unless explicitly labelled otherwise.</aside><nav><a href="UNIFIED-QUICKSTART.html">Start and run</a> · <a href="UNIFIED-IMPLEMENTATION.html">Implementation</a> · <a href="UNIFIED-VALIDATION.html">Validation</a> · <a href="llmstack_config.json">Common configuration</a></nav><aside class="note"><strong>Unified Kowalski · 7 October 2026.</strong> One configuration and one live model session. Model-free implementation checks are separate from on-Mac Claude and model evaluation.</aside><details><summary>Contents</summary><a href="#1-install-the-controller-keep-the-working-model-environments">1. Install the controller; keep the working model environments</a><a href="#2-choose-the-model-in-the-common-configuration">2. Choose the model in the common configuration</a><a href="#3-start-kowalski-normally-in-terminal-a">3. Start Kowalski normally in Terminal A</a><a href="#4-read-the-dashboard-s-actual-session-state">4. Read the dashboard&#x27;s actual session state</a><a href="#5-run-claude-code-against-that-same-session-in-terminal-b">5. Run Claude Code against that same session in Terminal B</a><a href="#6-run-the-reviewed-raschka-fork-without-another-model-session">6. Run the reviewed Raschka fork, without another model session</a><a href="#7-stop-and-switch-cleanly">7. Stop and switch cleanly</a><a href="#8-where-the-records-live">8. Where the records live</a><a href="#limits-and-acceptance">Limits and acceptance</a></details><h1>Kowalski: one configuration, one model, one monitored session</h1>
+<p><em>Unified integration 2.0 · 7 October 2026</em></p>
+<p><strong>Choose a model → start Kowalski normally → monitor the existing dashboard → run Claude Code or the evaluation suite.</strong> Everything now reads <strong><code>llmstack_config.json</code></strong>. There is no separate M4 configuration to initialize, synchronize or rename.</p>
+<p>The supplied configuration contains only <strong>packed ternary Bonsai</strong> and <strong>Qwen3.8 IQ2_S</strong>, reusing the checkpoints and inference environments from your working laboratory. The source implements and tests the control path; real tool calling and coding performance still depend on the actual local model. A passing small JSON test is not a coding benchmark.</p>
+<h2 id="1-install-the-controller-keep-the-working-model-environments">1. Install the controller; keep the working model environments</h2>
+<p>Extract <code>Kowalski_Unified_Config_and_Dashboard.zip</code> into <code>~/LocalAI</code>. The archive root is <code>kowalski-unified</code>. Keep the previous Kowalski folder as a rollback copy; do not merge an old 64 GB configuration into this file without reviewing its schema.</p>
+<pre><code class="language-bash">cd "$HOME/LocalAI/kowalski-unified"
+bash bin/install_kowalski.bash
+</code></pre>
+<p>The installer uses <code>/opt/homebrew/bin/python3.11</code> unless <code>KOWALSKI_BOOTSTRAP_PYTHON</code> is explicitly provided. It creates/reuses <strong>this repository's <code>env/</code></strong> and installs the controller, <code>rich</code>, <code>psutil</code> and pytest. It does not install MLX, change the laboratory virtual environments, download weights or run <code>sysctl</code>.</p>
+<p>All normal launchers use <code>env/bin/python</code>. An existing <code>.venv-m4/bin/python</code> is a compatibility fallback only when <code>env/</code> does not exist. No launcher uses whichever Conda interpreter happens to be active.</p>
+<p>For an existing installation, the code changes and the new schema belong together. The old <code>llmstack_m4_16gb.json</code> is not read, even if left on disk. The supplied canonical file already has the default model paths. Check those paths and the <code>dev_root</code> workspace before proceeding.</p>
+<h2 id="2-choose-the-model-in-the-common-configuration">2. Choose the model in the common configuration</h2>
+<pre><code class="language-bash">bash bin/kowalski.bash model list
+</code></pre>
+<p>For Bonsai, review the already downloaded <code>ternel_packed_model.py</code> and the associated checkpoint. Then make a one-time, explicit approval while selecting it:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash model use bonsai-ternary --accept-checkpoint-code
+</code></pre>
+<p>This writes <code>active_model</code> and the approved loader's SHA-256 <strong>into <code>llmstack_config.json</code></strong>. Each future startup compares that approval with the local loader. Changed checkpoint code requires renewed review; an arbitrary Boolean does not silently approve future revisions. The hash records what was acknowledged, not a security certification.</p>
+<p>For the Qwen candidate:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash model use qwen38-iq2s
+</code></pre>
+<p>Run only the selection you intend to use. Subsequent Bonsai selections can omit the approval flag while the approved file remains unchanged. Model selection is refused while a managed session owns the configuration. Finish the client, stop that session, select the next model, then restart.</p>
+<p>The shared file controls the selected model, native and gateway ports, runtime paths, context/output budgets, sampler settings, workspace, dashboard behavior, and evaluation source/limits. The relevant hierarchy is:</p>
+<pre><code class="language-text">llmstack_config.json
+  active_model
+  models.{bonsai-ternary,qwen38-iq2s}
+  local_host / inference_port / gateway_port
+  dev_root / log_dir
+  session.{state_dir,context_tokens,output_tokens,token_margin,timeouts,auto_probe}
+  dashboard.{auto_start,refresh_seconds}
+  claude.{timeout_seconds,max_turns,tools}
+  evaluations.{repo,remote,ref,speed_words,output_limits,verifier_timeout_seconds}
+</code></pre>
+<p>The exact JSON names are shown in the actual file, not inferred from this condensed diagram. There is no separate <code>backend_port</code> setting to keep synchronized with <code>inference_port</code>: the internal native adapter derives its view in memory from that one value.</p>
+<p>The default limits are 4,096 total context tokens, at most 1,024 generated tokens, a 128-token counting margin and one request in flight. Eight thousand one hundred ninety-two context tokens is an explicitly permitted <strong>new experiment</strong>, not a 16 GB guarantee. Keep the existing modest baseline until actual memory and task results justify changing it.</p>
+<h2 id="3-start-kowalski-normally-in-terminal-a">3. Start Kowalski normally in Terminal A</h2>
+<p>Stop the old laboratory server and other heavy inference applications. Do not leave L4 or L7's standalone runtime loaded beside this one.</p>
+<pre><code class="language-bash">bash bin/launch_kowalski.bash
+</code></pre>
+<p>That command reads <code>llmstack_config.json</code>, validates the selected local runtime, starts one native backend, starts the authenticated gateway, performs the synthetic readiness/tool-result round trip, and opens the <strong>existing Rich monitoring dashboard in the same terminal</strong> when standard output is a TTY and <code>dashboard.auto_start</code> is true.</p>
+<p>The default native address is <code>127.0.0.1:8787</code>; the shared Claude/evaluation gateway is <code>127.0.0.1:8790</code>. These are not the old laboratory's 8081/8083 endpoints. Changing their values in the common file changes startup, clients and monitoring together.</p>
+<p>No user CCR file, original Claude settings file or model environment is rewritten. The compact native pipeline replaces CCR/Headroom <strong>for these two managed profiles</strong>; the old large-machine plan/preset machinery is not applied to them. This startup prepares the service; it does not automatically edit a repository or run the coding benchmark.</p>
+<p>A preflight-only check is available without loading weights:</p>
+<pre><code class="language-bash">bash bin/launch_kowalski.bash --preflight-only
+</code></pre>
+<p>Preflight is not a running service. Use the ordinary launch afterward. Normal startup does not automatically retry a failed model, drop required flags or select another model.</p>
+<h2 id="4-read-the-dashboard-s-actual-session-state">4. Read the dashboard's actual session state</h2>
+<p>The automatic dashboard follows the session that started it. The ordinary dashboard launcher also works in a separate terminal and follows the current managed session:</p>
+<pre><code class="language-bash">bash bin/launch_dashboard.bash
+</code></pre>
+<p>For comfortable display, widen the terminal to at least 100 columns. It shows configured and actually serving model, backend and ports, session ID, loading/probing/ready/error phase, context/output limits, tool gate, current Claude/evaluation activity, task progress, request counts, recent latency/token/cache counters, and native-process RSS with system-available memory and swap.</p>
+<p><strong>Unknown metrics are N/A.</strong> Native decode speed is shown only when the backend supplies it. There is no invented decode speed from tokens divided by end-to-end time, no fabricated GPU-memory figure, and no stale DFlash or Headroom statistics. RSS is not total unified/GPU memory. The buffered SSE heartbeat is not time to first model token.</p>
+<p>A machine-readable snapshot and status use the same source:</p>
+<pre><code class="language-bash">bash bin/launch_dashboard.bash --json
+bash bin/kowalski.bash status
+</code></pre>
+<p>The phase <strong>READY</strong> means the current session passed a short answer, a genuinely structured synthetic <code>lookup_order</code> call, and correct consumption of its synthetic result. The probe executes no external tool. A listening HTTP socket alone does not grant that gate. If <code>auto_probe</code> is explicitly disabled, invoke it yourself:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash probe
+</code></pre>
+<p>If it fails, the dashboard records <strong>NOT_READY</strong> or <strong>FAILED</strong>. Diagnose that result instead of bypassing it. A normal chat is available for diagnosis, but Claude and the evaluation commands are not admitted until the gate passes.</p>
+<pre><code class="language-bash">bash bin/kowalski.bash chat --prompt "Explain retry versus rollback briefly."
+</code></pre>
+<h2 id="5-run-claude-code-against-that-same-session-in-terminal-b">5. Run Claude Code against that same session in Terminal B</h2>
+<p>Set <code>dev_root</code> in <code>llmstack_config.json</code> to a specific disposable workspace <strong>before startup</strong>. The supplied default is <code>./workspace</code>, which is included. Do not use a home directory, production checkout or credentials folder.</p>
+<pre><code class="language-bash">cd "$HOME/LocalAI/kowalski-unified"
+bash bin/launch_claude.bash
+</code></pre>
+<p>This is also available as <code>bash bin/kowalski.bash interactive</code>. You no longer pass a model or gateway URL: the configured active model and the live session determine them. The CLI verifies the session ID, configuration path and semantic JSON digest before attaching. Every request carries that session ID, so a stopped/restarted session cannot be silently substituted under a still-running client.</p>
+<p>Use an installed <strong>Claude Code &gt;=2.1.248</strong> for <code>--restricted</code>. The existing compact harness uses <code>--bare --restricted</code>, an explicit system prompt, and the configured subset of Read, Edit, Write and Glob. Interactive permission prompts remain enabled. Bash, web tools, MCP servers and model fallback are not enabled by this launcher. The gateway still enforces the configured total-token budget, including actual rendered tool definitions.</p>
+<p>This is a bounded file-editing Claude harness, not the stock large-context Claude prompt. Oversized requests fail rather than dropping history or raising memory limits. Native completions are buffered before Anthropic SSE content is emitted; this integration does not claim incremental backend token streaming. Enterprise-managed CLI policy may still apply. See the official <a href="https://code.claude.com/docs/en/cli-reference">CLI reference</a> and <a href="https://code.claude.com/docs/en/env-vars">environment-variable reference</a>.</p>
+<p>Exiting Claude releases the client operation but leaves the server and dashboard running in Terminal A.</p>
+<h2 id="6-run-the-reviewed-raschka-fork-without-another-model-session">6. Run the reviewed Raschka fork, without another model session</h2>
+<p>The original upload's <code>.gitmodules</code> points to <strong><code>popoloni/local-coding-agent-evals</code></strong>, but the submodule directory is empty. Fetch it once while online:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash fetch-evals
+</code></pre>
+<p>The remote and initial ref come from <code>evaluations</code> in the common configuration. Fetching resolves the ref to a recorded commit and file hashes; it does not import or execute suite code. Existing recorded/edited checkouts are not silently updated or reset. Review that source before accepting it:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash eval list --accept-suite-code
+</code></pre>
+<p>While the same model remains READY in Terminal A, run the suites separately:</p>
+<pre><code class="language-bash">bash bin/launch_llmstack_evals.bash reasoning --accept-suite-code
+</code></pre>
+<pre><code class="language-bash">bash bin/launch_llmstack_evals.bash speed --accept-suite-code
+</code></pre>
+<p>These original wrapper names now attach to the selected managed session. In managed mode they do <strong>not</strong> launch the historical all-model matrix or accept its auto-switching flags. The reasoning tasks/scorer and speed prompt generator remain imported from the reviewed fork; the context-sized sweep and generated-output limits come from the one configuration file. They are documented harness variations, not upstream reference-setting parity.</p>
+<h3 id="coding-problem-pack-through-claude-code">Coding problem pack through Claude Code</h3>
+<p><strong>The external verifier executes candidate Python. Claude's restricted file tools are not an OS sandbox for pytest. Use a disposable OS account or VM, no secrets, and appropriate network isolation.</strong> This explicit code-execution acknowledgment is still required.</p>
+<p>Start with one problem:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash eval agent-pack --accept-suite-code --allow-code-execution --problem problem-01-tokenizer-regression
+</code></pre>
+<p>After the whole path works, run the five-problem pack:</p>
+<pre><code class="language-bash">bash bin/launch_llmstack_agent_pack_matrix.bash --accept-suite-code --allow-code-execution
+</code></pre>
+<p>Despite that historical wrapper's name, in managed mode it tests <strong>only the selected model in the current session</strong>. No second server is started. The runner preserves original task definitions/prompts and verifies admitted source changes against a separate copy of the original tests. It records the original behavioral rubric as pending human review, rather than treating automated tests as complete human evaluation.</p>
+<p>Only one managed CLI/Claude/evaluation operation runs at a time. A timeout or unknown inference state stops further work without transparent retries. Result records include the exact session ID, common-config digest, model/runtime provenance, suite commit, timings, changes and test outcomes. Dashboard progress belongs to that same session and result directory.</p>
+<h2 id="7-stop-and-switch-cleanly">7. Stop and switch cleanly</h2>
+<p>Finish Claude/evaluation first. Then press <strong>Ctrl+C in Terminal A</strong> or, while idle:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash stop
+</code></pre>
+<p>The owning manager stops its gateway, its native child and the dashboard it created. A separately opened dashboard is read-only and can remain open to see STOPPED or the next session. No unknown listener is killed, no global <code>pkill</code> runs, and no unrelated application is adopted.</p>
+<p>Then select and start the next model normally:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash model use qwen38-iq2s
+bash bin/launch_kowalski.bash
+</code></pre>
+<p>An attempted <code>model use</code> during a running session is refused under the lifecycle lock. A manual edit to the file during a run is detected: the dashboard shows a configuration mismatch and subsequent generation/Claude/evaluation requests are refused until restart. This is intentional; changing a file must not relabel a model that is still in memory.</p>
+<h2 id="8-where-the-records-live">8. Where the records live</h2>
+<pre><code class="language-text">llmstack_config.json                 ONLY persistent configuration
+logs/&lt;model&gt;-&lt;session&gt;-backend.log    exact native server output
+logs/kowalski-&lt;session&gt;.jsonl         request, gate, activity and evaluation telemetry
+.local/kowalski/session.json         current/last session evidence, not configuration
+.local/kowalski/gateway.key          local credential, not a cloud API key
+.local/kowalski/results/&lt;run&gt;/       evaluation artifacts with matching session/config IDs
+</code></pre>
+<p>The paths derive from the common configuration. Evidence JSON files do not override its model, ports, budgets or runtime. Keep those records private until reviewed; benchmark artifacts intentionally contain prompts, code and responses.</p>
+<h2 id="limits-and-acceptance">Limits and acceptance</h2>
+<p>The implementation was tested with synthetic local servers and a stub Claude process, not new Mac inference. The shipped validation record names exactly what ran. Your working standalone environments are preserved, but actual model tool calling, the full Claude request budget, memory pressure and Raschka task results must still pass on your Mac. A failed live gate is a real result to investigate—not an excuse to mark the integration successful.</p>
+<p>The supplied standalone guide explicitly separated minimal tool-format checks from repository-level agent validation. This integration retains that distinction rather than promoting earlier 12/12 or 6/6 short-contract scores into new coding claims.</p>
+<footer>All commands and local links belong to the same repository. No model weights, API credentials, or generated benchmark success records are bundled.</footer></main><script>document.querySelectorAll('pre').forEach(p=>{const c=p.querySelector('code');if(!c)return;const b=document.createElement('button');b.className='copy';b.textContent='Copy command';b.onclick=async()=>{try{await navigator.clipboard.writeText(c.textContent);b.textContent='Copied';}catch(e){const r=document.createRange();r.selectNodeContents(c);const s=window.getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Selected — copy';}setTimeout(()=>b.textContent='Copy command',2200)};p.appendChild(b)});</script></body></html>

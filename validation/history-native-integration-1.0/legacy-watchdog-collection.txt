@@ -1,0 +1,54 @@
+
+==================================== ERRORS ====================================
+_________________ ERROR collecting tests/test_phase2_modes.py __________________
+ImportError while importing test module '/mnt/data/Kowalski_M4_Selected_Models/kowalski_loop-main/tests/test_phase2_modes.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.13/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_phase2_modes.py:18: in <module>
+    from llmstack.modes.plan_mode import PlanMode
+llmstack/modes/__init__.py:5: in <module>
+    from .watch_mode import WatchMode
+llmstack/modes/watch_mode.py:8: in <module>
+    from watchdog.events import FileSystemEventHandler
+E   ModuleNotFoundError: No module named 'watchdog'
+____________ ERROR collecting tests/test_phase3_5_loop_strategy.py _____________
+ImportError while importing test module '/mnt/data/Kowalski_M4_Selected_Models/kowalski_loop-main/tests/test_phase3_5_loop_strategy.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.13/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_phase3_5_loop_strategy.py:34: in <module>
+    from llmstack.core.supervisor import Supervisor
+llmstack/core/supervisor.py:13: in <module>
+    from llmstack.modes.watch_mode import WatchMode
+llmstack/modes/__init__.py:5: in <module>
+    from .watch_mode import WatchMode
+llmstack/modes/watch_mode.py:8: in <module>
+    from watchdog.events import FileSystemEventHandler
+E   ModuleNotFoundError: No module named 'watchdog'
+____________ ERROR collecting tests/test_phase3_pluggable_gates.py _____________
+ImportError while importing test module '/mnt/data/Kowalski_M4_Selected_Models/kowalski_loop-main/tests/test_phase3_pluggable_gates.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.13/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_phase3_pluggable_gates.py:19: in <module>
+    from llmstack.core.supervisor import Supervisor
+llmstack/core/supervisor.py:13: in <module>
+    from llmstack.modes.watch_mode import WatchMode
+llmstack/modes/__init__.py:5: in <module>
+    from .watch_mode import WatchMode
+llmstack/modes/watch_mode.py:8: in <module>
+    from watchdog.events import FileSystemEventHandler
+E   ModuleNotFoundError: No module named 'watchdog'
+=========================== short test summary info ============================
+ERROR tests/test_phase2_modes.py
+ERROR tests/test_phase3_5_loop_strategy.py
+ERROR tests/test_phase3_pluggable_gates.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 3 errors during collection !!!!!!!!!!!!!!!!!!!!
+no tests collected, 3 errors in 0.14s

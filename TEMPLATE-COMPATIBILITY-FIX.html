@@ -1,0 +1,77 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kowalski 2.7 — native template compatibility</title><style>body{margin:0;background:#fff;color:#233441;font:18px/1.7 system-ui,sans-serif}main{max-width:1040px;margin:36px auto 72px;padding:0 26px}h1{font-size:36px;line-height:1.2}h2{margin-top:2em;border-top:1px solid #dce3e7;padding-top:22px;line-height:1.3}a{color:#125d78}code{font-size:.88em;overflow-wrap:anywhere}pre{padding:20px;background:#f3f6f8;border-left:4px solid #195f77;overflow:auto;line-height:1.5}pre code{white-space:pre;overflow-wrap:normal}li{margin:8px 0}@media(max-width:650px){body{font-size:16px}main{padding:0 16px}h1{font-size:29px}pre{font-size:13px;padding:14px}}</style></head><body><main><h1>Kowalski 2.7 — match Claude capabilities to the native chat template</h1>
+<p><em>8 October 2026 · Targeted update for the delivered 2.6 installation. No model inference performed for this patch.</em></p>
+<h2>Diagnosis from your two attached logs</h2>
+<p>Bonsai completed all three startup requests, with counted/native input lengths of <strong>19, 307 and 382 tokens</strong>, and passed the tool gate. The later Claude task was not submitted to the model. The gateway log contains <strong>one separate output-schema rejection followed by eight tokenizer failures</strong>, all marked <code>submitted: false</code>.</p>
+<p>The final traceback line—not the middle of the stack shown in the narrow dashboard—is:</p>
+<pre><code class="language-text">jinja2.exceptions.TemplateError: System message must be at the beginning.
+</code></pre>
+<p>The earlier 2.6 converter could preserve an Anthropic mid-conversation <code>system</code> role, but <strong>acceptance by the API parser did not establish that the selected model could render it</strong>. The published Bonsai Jinja template explicitly rejects a system message after the first position. Sending that history to the tokenizer could not work. Returning 503 then misrepresented this deterministic incompatibility as a temporary outage, prompting the repeated attempts. This is a controller integration error, not evidence of a corrupt checkpoint, insufficient RAM, or denied file-write permission.</p>
+<p>The supplied telemetry does not retain the failing request content or exact role sequence. It establishes the template exception, not the contents of the later instruction. <a href="validation/capability/uploaded-log-audit.json">Log-derived audit</a>.</p>
+<h2>Correction: negotiate the supported request instead of rewriting it</h2>
+<p>The managed gateway now declares the supported message-layout subset for its two native adapters: one optional initial system message, then ordinary user/assistant/tool history. A later system message is rejected <strong>before tokenization and before inference</strong> with a clear HTTP <strong>400 <code>invalid_request_error</code></strong>, retaining the recognizable system-position error wording. The controller does not promote, merge, move, demote or delete those later instructions. It does not edit the checkpoint's Jinja template or assume that a template patch would preserve the model's trained behavior.</p>
+<p>Claude's official gateway guide documents recovery from a mid-conversation system-message rejection: the client disables that capability for the conversation and reformulates its request. This is different from retrying the same failed inference. <strong>The local diagnostic below requires an actual supported follow-up request before reporting success.</strong> A capability rejection by itself is not counted as a pass. If your client does not recover, the test fails and retains the structural evidence; no model is invoked.</p>
+<p>The logged output-schema rejection is a separate issue. The launcher now explicitly sets the documented <strong><code>CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS=1</code></strong> in its child environment. Claude 2.1.288 or later supports that switch; your reported 2.1.293 meets that requirement. The switch stops the client requesting <code>output_config.format</code>. The gateway continues to reject a schema request that nevertheless arrives: it never silently drops a requested guarantee or claims unconstrained JSON is constrained output. Normal typed file tools and their argument schemas are retained.</p>
+<p>For remaining Jinja errors, the tokenizer subprocess returns a concise, content-free classification. Recognized deterministic template errors become 400, not the retryable 503 seen in this incident. Genuine tokenizer environment failures still report an environment failure; worker timeouts and uncertain inference keep their separate safeguards.</p>
+<h3>What stays unchanged</h3>
+<p><code>llmstack_config.json</code> remains the only configuration source. This update leaves that file unchanged, including model selection, the 8192/2048 limits, the counting margin, compaction policy, ports, workspace and Bonsai approval. It does not install packages, download weights, alter the model's tokenizer/template files, change macOS settings, grant extra tools, bypass permissions, or change any workspace file. Safe mode and restricted file scope remain in place. The live startup tool gate remains mandatory.</p>
+<p>No startup or benchmark success is pre-populated. The 2.7 change is a protocol-boundary fix, not a new model-capability result.</p>
+<h2>1. Stop the current attempt, then install the update</h2>
+<p>Interrupt Claude's retry loop and exit Claude. Stop Kowalski normally with <strong>Ctrl+C in Terminal A</strong> and wait for it to exit. Keep PLAN.md, index.html and existing logs.</p>
+<p>Extract <strong>Kowalski_Template_Compatibility_Fix_2_7.zip</strong> into Downloads, producing <code>~/Downloads/Kowalski_Template_Compatibility_Fix_2_7/</code>. Then run:</p>
+<pre><code class="language-bash">&quot;$HOME/LocalAI/kowalski-unified/env/bin/python&quot; &quot;$HOME/Downloads/Kowalski_Template_Compatibility_Fix_2_7/apply_update.py&quot; &quot;$HOME/LocalAI/kowalski-unified&quot;
+</code></pre>
+<p>The updater validates the known 2.6 source files, acquires the usual lifecycle lock, and backs up every replaced file. It refuses unknown edits, corrupt payloads and symlinks instead of forcing an overwrite. Repeat application is harmless. A refusal needs inspection; do not edit the manifest to bypass it. No pip command is required.</p>
+<p>The installer writes <code>TEMPLATE-COMPATIBILITY-UPDATE.sha256</code> as a receipt, not as another configuration. From the repository root, verify the payload:</p>
+<pre><code class="language-bash">cd &quot;$HOME/LocalAI/kowalski-unified&quot; &amp;&amp;
+shasum -a 256 -c TEMPLATE-COMPATIBILITY-UPDATE.sha256
+</code></pre>
+<h2>2. Test the installed Claude CLI against the actual Bonsai tokenizer</h2>
+<p><strong>Keep the model server stopped for this step.</strong> Run:</p>
+<pre><code class="language-bash">cd &quot;$HOME/LocalAI/kowalski-unified&quot; &amp;&amp;
+env/bin/python -m llmstack.tools.check_claude_tools --native-template --timeout 120
+</code></pre>
+<p>This diagnostic uses your installed Claude CLI, the common configuration, and your local Bonsai tokenizer assets. It temporarily points Claude at an authenticated loopback responder in an empty temporary workspace. That responder returns fixed text only. It never returns a <code>tool_use</code> instruction, starts a model, touches PLAN.md, or changes the real session's readiness.</p>
+<p><strong>New in 2.7:</strong> every accepted captured request is passed through the configured Bonsai tokenizer and compared with the installed MLX-LM 0.31.3 tokenization method. This exercises the actual local Jinja template, including the available tools and message shape—not just our Python schema converter. The native method is invoked without constructing a model or a generation worker. The captured text is processed locally in memory; reports retain structural metadata, token counts and hashes, not prompts, file contents or tool arguments.</p>
+<p>The current <code>--native-template</code> path is for the Bonsai adapter. It deliberately refuses to pretend it can perform an equivalent offline check of llama.cpp; that backend exposes live tokenization endpoints instead.</p>
+<p>Proceed only when the report has:</p>
+<pre><code class="language-json">{
+  &quot;after_safe&quot;: {
+    &quot;passed&quot;: true,
+    &quot;protocol_passed&quot;: true,
+    &quot;native_template_checked&quot;: true
+  }
+}
+</code></pre>
+<p>The configured tool inventory should include Read, Edit, Write and Glob unless you deliberately selected a smaller subset. Each accepted <code>protocol_checks</code> entry must contain <code>native_template_check.native_tokens_match: true</code>. A capability-rejection entry can appear before a later accepted request. It is preserved as rejected, not relabelled successful. A report containing only rejected requests fails.</p>
+<p><strong>If the test fails, stop here.</strong> Inspect <code>capture_errors</code>, <code>protocol_checks</code> and <code>capability_negotiations</code>. Do not start another game attempt, increase memory, move system instructions yourself, or remove safe mode. This is a headless diagnostic: later interactive requests can introduce additional shapes, so a passing capture is not a complete Claude session certification.</p>
+<h2>3. Start the managed model and reconnect Claude</h2>
+<p>In Terminal A:</p>
+<pre><code class="language-bash">cd &quot;$HOME/LocalAI/kowalski-unified&quot; &amp;&amp;
+bash bin/launch_kowalski.bash
+</code></pre>
+<p>Wait for READY and a fresh tool-gate pass. The controller revision will be <code>2.7-capability-negotiation</code>.</p>
+<p>Then, in Terminal B:</p>
+<pre><code class="language-bash">cd &quot;$HOME/LocalAI/kowalski-unified&quot; &amp;&amp;
+bash bin/launch_claude.bash
+</code></pre>
+<p>Start a fresh conversation, not the retrying one. First request only: <strong>Read PLAN.md and summarize the first milestone in under 80 words; do not modify files.</strong> After that completes, request the first small implementation with the available file tools. Preserve any existing index.html and inspect it before changing it. The normal safe-mode warning remains expected; this update does not relax the file permissions.</p>
+<p>A capability negotiation can show one explicit 400 followed by a supported request. It must not be represented as eight temporary 503 retries. If an interactive request still fails after the diagnostic passed, exit Claude and inspect the saved record:</p>
+<pre><code class="language-bash">env/bin/python -m llmstack.tools.show_protocol_failure
+</code></pre>
+<p>That command is read-only. The relevant evidence is <code>last_protocol_error.error</code>, <code>last_protocol_error.request_shape</code>, its endpoint, and <code>error_is_current</code>. It does not submit inference or execute a tool. Do not increase token budgets to address an unsupported message layout.</p>
+<h2>Validation and remaining limits</h2>
+<p><strong>417 model-free controller/regression tests passed in six completed disjoint runs; three backend-inapplicable test parameterizations were skipped.</strong> The runs retain all existing context, tool, native-identity, session and dashboard checks. New tests cover the observed template failure, pre-inference capability rejection on both API paths, preservation of instruction order, unchanged tool-result history, client-side structured-output opt-out, and an actual loopback HTTP rejection followed by a supported request.</p>
+<p>The old 2.6 tests that asserted later system messages were accepted by native backends were corrected: they tested only a schema converter with a stub token counter, not the actual model template. The source-format converter still preserves valid Anthropic histories as an intermediate representation; the backend capability gate must reject histories it cannot faithfully serve. This difference is now tested instead of assumed.</p>
+<p>A small Jinja fixture reproduces the published/observed single-prefix restriction, but it is explicitly <strong>not the complete Bonsai template</strong>. The on-Mac diagnostic above supplies that missing end-to-end tokenizer check against your actual installation. Historical-response replays remain historical, not new generation.</p>
+<p>The earlier unfiltered combined test command exceeded the execution time limit; its partial output is included but excluded from the count. The original legacy watchdog-dependent suite remains outside this managed-controller test selection. The update installer has a separate test transcript and is additionally exercised against a reconstructed 2.6 checkout with customized configuration and workspace files.</p>
+<p><strong>No live Claude executable, Bonsai/Metal inference or coding benchmark ran in this container.</strong> Successful capability negotiation by your installed interactive CLI must still be observed. This patch neither claims a completed game nor replaces model/task evaluation with a test-count headline.</p>
+<h3>Evidence and primary interface references</h3>
+<ul>
+<li><a href="validation/capability/uploaded-log-audit.json">Uploaded-log audit</a>: filenames/hashes and event counts; raw personal logs are not redistributed.</li>
+<li><a href="validation/capability/core-final.txt">Executed controller tests</a>, <a href="validation/capability/audit-unit-final.txt">dashboard unit tests</a>, <a href="validation/capability/audit-process-final.txt">dashboard process tests</a>, <a href="validation/capability/unified-unit-final.txt">unified unit tests</a>, <a href="validation/capability/unified-lifecycle-final.txt">lifecycle tests</a>, and <a href="validation/capability/unified-clients-final.txt">client/dashboard tests</a>.</li>
+<li><a href="https://huggingface.co/inductiveML/Ternary-Bonsai-27B-mlx-lossless-1.75bpw/raw/main/chat_template.jinja">Bonsai published chat template</a>: the later-system rejection.</li>
+<li><a href="https://code.claude.com/docs/en/llm-gateway-protocol">Claude Code gateway compatibility guide</a>: capability-rejection recovery, error semantics, and the structured-output opt-out introduced in 2.1.288.</li>
+<li><a href="https://raw.githubusercontent.com/ml-explore/mlx-lm/v0.31.3/mlx_lm/server.py">MLX-LM 0.31.3 server</a>: the installed tokenizer normalization and rendering contract used by the local parity check.</li>
+</ul>
+<p>Specifications were rechecked on 8 October 2026. API capability does not imply model-template compatibility.</p>
+</main></body></html>

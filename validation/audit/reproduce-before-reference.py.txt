@@ -1,0 +1,31 @@
+import sys, json, tempfile, copy, os
+from pathlib import Path
+sys.path.insert(0,'/mnt/data/kowalski_audit_work/kowalski-unified')
+from llmstack.managed_config import default_config,write_config,load_config
+from llmstack.managed_state import SessionState
+from llmstack.m4.gateway import Engine
+from llmstack.m4.common import LocalError,write_json
+from llmstack.tools.dflash_dashboard import ManagedMonitor
+findings=[]
+def make():
+ d=Path(tempfile.mkdtemp());raw=default_config(d/'lab',d/'llama');raw['active_model']='qwen38-iq2s';raw['log_dir']=str(d/'logs');raw['session']['state_dir']=str(d/'state');p=d/'llmstack_config.json';write_config(p,raw,exclusive=True);c=load_config(p);s=SessionState(c,'audit');c.update(_telemetry=s,_session_id='audit');return c,s
+base={'model':'qwen38-iq2s','choices':[{'message':{'content':'READY','role':'assistant'},'finish_reason':'stop'}], 'usage':{'prompt_tokens':50,'completion_tokens':8,'prompt_tokens_details':{'cached_tokens':0}},'timings':{'predicted_per_second':8.0}}
+def run(r,c,s):
+ e=Engine(c,'qwen38-iq2s','a'*64,counter=lambda p:50,requester=lambda *a,**k:r);err=None
+ try:e.generate({'model':'qwen38-iq2s','messages':[{'role':'user','content':'hi'}],'max_tokens':64})
+ except Exception as ex:err=type(ex).__name__+': '+str(ex)
+ return err,s.snapshot(),ManagedMonitor(c['_path']).snapshot()
+c,s=make();r=copy.deepcopy(base);r['model']='wrong-other-model';err,st,ss=run(r,c,s);findings.append({'id':'response-identity','observed':'accepted wrong response.model' if err is None else err,'expected':'reject wrong identity'})
+c,s=make();r=copy.deepcopy(base);r['usage']['prompt_tokens_details']=['bad'];err,st,ss=run(r,c,s);findings.append({'id':'malformed-optional-cache','observed':err,'expected':'no telemetry crash'})
+c,s=make();r=copy.deepcopy(base);r['choices'][0]['finish_reason']='length';r['choices'][0]['message']['tool_calls']=[{'id':'x','type':'function','function':{'name':'bad','arguments':'{}'}}];err,st,ss=run(r,c,s);findings.append({'id':'failed-response-evidence','observed':{'error':err,'last_event':ss['requests'][-1], 'counters':st['requests']},'expected':'retain numeric usage/timings/finish and count truncation even on refused tool'})
+findings.append({'id':'invalid-rate','observed':str(ManagedMonitor.native_rate({'timings':{'predicted_per_second':float('inf')}})),'expected':'unavailable'})
+c,s=make();s.update(phase='ready',manager_pid=os.getpid(),manager_create_time=0,tool_gate_passed=True);findings.append({'id':'pid-reuse','observed':ManagedMonitor(c['_path']).snapshot()['phase'],'expected':'manager_missing / not READY'})
+c,s=make();write_json(s.path,[])
+try:out=ManagedMonitor(c['_path']).snapshot();v=out
+except Exception as e:v=type(e).__name__+': '+str(e)
+findings.append({'id':'invalid-state','observed':v,'expected':'state_error not dashboard crash'})
+c,s=make();s.update(phase='stopped',ended_at='2026-10-07T12:00:00+00:00',tool_gate_passed=False);s.update(phase='ready',tool_gate_passed=True);findings.append({'id':'late-shutdown-update','observed':s.snapshot()['phase'],'expected':'stopped'})
+c,s=make();s.event('request',status='ok',usage=base['usage'],timings=base['timings']);p=Path(s.events_path);foreign={'event':'request','session_id':'audit','model':'wrong-other-model','config_sha256':'different','usage':{'prompt_tokens':999999,'completion_tokens':999999}}
+with p.open('a') as f:f.write(json.dumps(foreign)+'\n')
+findings.append({'id':'foreign-model-row','observed':[r['model'] for r in ManagedMonitor(c['_path']).snapshot()['requests']],'expected':'only configured model and matching config digest'})
+Path('/mnt/data/kowalski_audit_work/before-findings.json').write_text(json.dumps(findings,indent=2));print(json.dumps(findings,indent=2))

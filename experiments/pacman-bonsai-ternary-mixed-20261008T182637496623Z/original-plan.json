@@ -1,0 +1,186 @@
+{
+  "title": "Single-file Pac-Man-style MVP — original Kowalski loop",
+  "benchmark_scope": "fixed small functional contract; not autonomous whole-repository capability",
+  "tasks": [
+    {
+      "id": "01-scene",
+      "title": "Static Grid",
+      "mode": "direct",
+      "file": "index.html",
+      "context": [],
+      "prompt": "Build a single index.html with inline HTML/CSS/JavaScript, no libraries or external resources. Keep the entire file compact (prefer under 100 lines). A canvas id=\"gameCanvas\" draws this exact grid, where # is a wall: [\"#########\",\"#.......#\",\"#.###.#.#\",\"#...#...#\",\"#.#.###.#\",\"#.......#\",\"#########\"]. Start player at x=1,y=1. Expose window.game containing map (array of strings), player ({x,y}), pellets (Set of \"x,y\", all floor cells except start), score (integer), status (\"playing\", \"won\", \"lost\"), paused (boolean), ghost (null or {x,y}). Expose window.render(), move(dx,dy), tickGhost(), restart(), togglePause() as each milestone introduces them. render redraws the canvas from state. The query string ?test=1 disables only automatic ghost timers, not these public functions or keyboard/button controls, for deterministic verification. Do not detect test code or hard-code PASS results. Preserve all previously implemented behavior.\nImplement ONLY milestone 1: Static Grid: draw walls, pellets and player; initialize the state. No movement or ghost yet. Do not implement later milestones. Stop after writing index.html.",
+      "verify": "/Users/enricopapalini/LocalAI/kowalski-unified/env/bin/python /Users/enricopapalini/LocalAI/kowalski-unified/llmstack/workflows/verify_pacman.py --file index.html --stage 1",
+      "expect": [
+        "canvas",
+        "gameCanvas"
+      ],
+      "require_change": true,
+      "status": "pending",
+      "loop_strategy": {
+        "run_until_done": true,
+        "risk_policy": {
+          "denylist": [
+            "PLAN.md",
+            "*.py",
+            "tests/**",
+            ".*",
+            "**/.*"
+          ],
+          "max_changed_files": 1
+        },
+        "budget": {
+          "max_attempts": 3,
+          "max_duration_seconds": 2400
+        },
+        "context_policy": "full"
+      },
+      "strategy": "rewrite",
+      "on_format_error": "direct_context_fallback"
+    },
+    {
+      "id": "02-movement",
+      "title": "Add arrow-key movement and move(dx,dy). Move one adjacent floor cell; block walls and borders. Redraw after moves.",
+      "mode": "direct",
+      "file": "index.html",
+      "context": [
+        "index.html"
+      ],
+      "prompt": "Build a single index.html with inline HTML/CSS/JavaScript, no libraries or external resources. Keep the entire file compact (prefer under 100 lines). A canvas id=\"gameCanvas\" draws this exact grid, where # is a wall: [\"#########\",\"#.......#\",\"#.###.#.#\",\"#...#...#\",\"#.#.###.#\",\"#.......#\",\"#########\"]. Start player at x=1,y=1. Expose window.game containing map (array of strings), player ({x,y}), pellets (Set of \"x,y\", all floor cells except start), score (integer), status (\"playing\", \"won\", \"lost\"), paused (boolean), ghost (null or {x,y}). Expose window.render(), move(dx,dy), tickGhost(), restart(), togglePause() as each milestone introduces them. render redraws the canvas from state. The query string ?test=1 disables only automatic ghost timers, not these public functions or keyboard/button controls, for deterministic verification. Do not detect test code or hard-code PASS results. Preserve all previously implemented behavior.\nImplement ONLY milestone 2: Add arrow-key movement and move(dx,dy). Move one adjacent floor cell; block walls and borders. Redraw after moves. Do not implement later milestones. Stop after writing index.html.",
+      "verify": "/Users/enricopapalini/LocalAI/kowalski-unified/env/bin/python /Users/enricopapalini/LocalAI/kowalski-unified/llmstack/workflows/verify_pacman.py --file index.html --stage 2",
+      "expect": [
+        "canvas",
+        "gameCanvas"
+      ],
+      "require_change": true,
+      "status": "pending",
+      "loop_strategy": {
+        "run_until_done": true,
+        "risk_policy": {
+          "denylist": [
+            "PLAN.md",
+            "*.py",
+            "tests/**",
+            ".*",
+            "**/.*"
+          ],
+          "max_changed_files": 1
+        },
+        "budget": {
+          "max_attempts": 3,
+          "max_duration_seconds": 2400
+        },
+        "context_policy": "full"
+      },
+      "strategy": "rewrite",
+      "on_format_error": "direct_context_fallback"
+    },
+    {
+      "id": "03-pellets",
+      "title": "Consume a pellet once when moving onto it, increase score by 10, win when pellets are empty. Stop moving after won/lost.",
+      "mode": "agent",
+      "file": "index.html",
+      "context": [
+        "index.html"
+      ],
+      "prompt": "Build a single index.html with inline HTML/CSS/JavaScript, no libraries or external resources. Keep the entire file compact (prefer under 100 lines). A canvas id=\"gameCanvas\" draws this exact grid, where # is a wall: [\"#########\",\"#.......#\",\"#.###.#.#\",\"#...#...#\",\"#.#.###.#\",\"#.......#\",\"#########\"]. Start player at x=1,y=1. Expose window.game containing map (array of strings), player ({x,y}), pellets (Set of \"x,y\", all floor cells except start), score (integer), status (\"playing\", \"won\", \"lost\"), paused (boolean), ghost (null or {x,y}). Expose window.render(), move(dx,dy), tickGhost(), restart(), togglePause() as each milestone introduces them. render redraws the canvas from state. The query string ?test=1 disables only automatic ghost timers, not these public functions or keyboard/button controls, for deterministic verification. Do not detect test code or hard-code PASS results. Preserve all previously implemented behavior.\nImplement ONLY milestone 3: Consume a pellet once when moving onto it, increase score by 10, win when pellets are empty. Stop moving after won/lost. Do not implement later milestones. Stop after writing index.html.",
+      "verify": "/Users/enricopapalini/LocalAI/kowalski-unified/env/bin/python /Users/enricopapalini/LocalAI/kowalski-unified/llmstack/workflows/verify_pacman.py --file index.html --stage 3",
+      "expect": [
+        "canvas",
+        "gameCanvas"
+      ],
+      "require_change": true,
+      "status": "pending",
+      "loop_strategy": {
+        "run_until_done": true,
+        "risk_policy": {
+          "denylist": [
+            "PLAN.md",
+            "*.py",
+            "tests/**",
+            ".*",
+            "**/.*"
+          ],
+          "max_changed_files": 1
+        },
+        "budget": {
+          "max_attempts": 3,
+          "max_duration_seconds": 2400
+        },
+        "context_policy": "full"
+      },
+      "on_format_error": "direct_context_fallback"
+    },
+    {
+      "id": "04-ghost",
+      "title": "Add one ghost starting at (7,5), tickGhost() moves one legal adjacent tile toward player. Contact loses. Normal play ticks every 350 ms; no timer when ?test=1.",
+      "mode": "agent",
+      "file": "index.html",
+      "context": [
+        "index.html"
+      ],
+      "prompt": "Build a single index.html with inline HTML/CSS/JavaScript, no libraries or external resources. Keep the entire file compact (prefer under 100 lines). A canvas id=\"gameCanvas\" draws this exact grid, where # is a wall: [\"#########\",\"#.......#\",\"#.###.#.#\",\"#...#...#\",\"#.#.###.#\",\"#.......#\",\"#########\"]. Start player at x=1,y=1. Expose window.game containing map (array of strings), player ({x,y}), pellets (Set of \"x,y\", all floor cells except start), score (integer), status (\"playing\", \"won\", \"lost\"), paused (boolean), ghost (null or {x,y}). Expose window.render(), move(dx,dy), tickGhost(), restart(), togglePause() as each milestone introduces them. render redraws the canvas from state. The query string ?test=1 disables only automatic ghost timers, not these public functions or keyboard/button controls, for deterministic verification. Do not detect test code or hard-code PASS results. Preserve all previously implemented behavior.\nImplement ONLY milestone 4: Add one ghost starting at (7,5), tickGhost() moves one legal adjacent tile toward player. Contact loses. Normal play ticks every 350 ms; no timer when ?test=1. Do not implement later milestones. Stop after writing index.html.",
+      "verify": "/Users/enricopapalini/LocalAI/kowalski-unified/env/bin/python /Users/enricopapalini/LocalAI/kowalski-unified/llmstack/workflows/verify_pacman.py --file index.html --stage 4",
+      "expect": [
+        "canvas",
+        "gameCanvas"
+      ],
+      "require_change": true,
+      "status": "pending",
+      "loop_strategy": {
+        "run_until_done": true,
+        "risk_policy": {
+          "denylist": [
+            "PLAN.md",
+            "*.py",
+            "tests/**",
+            ".*",
+            "**/.*"
+          ],
+          "max_changed_files": 1
+        },
+        "budget": {
+          "max_attempts": 3,
+          "max_duration_seconds": 2400
+        },
+        "context_policy": "full"
+      },
+      "on_format_error": "direct_context_fallback"
+    },
+    {
+      "id": "05-controls",
+      "title": "Add restart() and togglePause(), a Restart button id=\"restart\", a Pause button id=\"pause\", R/Space keyboard controls and concise instructions. Pause freezes movement and ghost. Restart resets score, pellets, positions and status.",
+      "mode": "agent",
+      "file": "index.html",
+      "context": [
+        "index.html"
+      ],
+      "prompt": "Build a single index.html with inline HTML/CSS/JavaScript, no libraries or external resources. Keep the entire file compact (prefer under 100 lines). A canvas id=\"gameCanvas\" draws this exact grid, where # is a wall: [\"#########\",\"#.......#\",\"#.###.#.#\",\"#...#...#\",\"#.#.###.#\",\"#.......#\",\"#########\"]. Start player at x=1,y=1. Expose window.game containing map (array of strings), player ({x,y}), pellets (Set of \"x,y\", all floor cells except start), score (integer), status (\"playing\", \"won\", \"lost\"), paused (boolean), ghost (null or {x,y}). Expose window.render(), move(dx,dy), tickGhost(), restart(), togglePause() as each milestone introduces them. render redraws the canvas from state. The query string ?test=1 disables only automatic ghost timers, not these public functions or keyboard/button controls, for deterministic verification. Do not detect test code or hard-code PASS results. Preserve all previously implemented behavior.\nImplement ONLY milestone 5: Add restart() and togglePause(), a Restart button id=\"restart\", a Pause button id=\"pause\", R/Space keyboard controls and concise instructions. Pause freezes movement and ghost. Restart resets score, pellets, positions and status. Do not implement later milestones. Stop after writing index.html.",
+      "verify": "/Users/enricopapalini/LocalAI/kowalski-unified/env/bin/python /Users/enricopapalini/LocalAI/kowalski-unified/llmstack/workflows/verify_pacman.py --file index.html --stage 5",
+      "expect": [
+        "canvas",
+        "gameCanvas"
+      ],
+      "require_change": true,
+      "status": "pending",
+      "loop_strategy": {
+        "run_until_done": true,
+        "risk_policy": {
+          "denylist": [
+            "PLAN.md",
+            "*.py",
+            "tests/**",
+            ".*",
+            "**/.*"
+          ],
+          "max_changed_files": 1
+        },
+        "budget": {
+          "max_attempts": 3,
+          "max_duration_seconds": 2400
+        },
+        "context_policy": "full"
+      },
+      "on_format_error": "direct_context_fallback"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "python_files": 120,
+  "bash_files": 24,
+  "guide_bash_blocks": 15,
+  "errors": [],
+  "fresh_config": "parsed; target=16GiB; workflow=serve; no approval prepopulated"
+}

@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kowalski 2.10 — Validation</title><style>body{max-width:1020px;margin:36px auto;padding:0 24px;font:18px/1.7 system-ui;color:#243642}h1,h2{line-height:1.3}h2{margin-top:36px}pre{white-space:pre;overflow:auto;background:#f2f5f7;padding:18px;font-size:13px}code{font-size:.85em;overflow-wrap:anywhere}@media(max-width:650px){body{font-size:16px;padding:0 16px}h1{font-size:28px}}</style><body><h1>Headroom local-route correction: executed validation</h1>
+<p><em>8 October 2026 · 2.10-headroom-local-route · Linux controller tests, not model benchmarks.</em></p>
+<h2>Final completed run</h2>
+<p><strong>473 controller/regression tests passed, with 3 backend-inapplicable skips.</strong> This includes <strong>26 new routing tests</strong>; the earlier standalone 26-test invocation is not added again. The completed command and output are recorded in <code>validation/headroom-route/controller-final.txt</code>.</p>
+<pre><code class="language-text">python -m pytest tests/workflows tests/unified tests/audit tests/m4 
+  tests/token_count tests/tool_contract tests/message_roles tests/claude_tools 
+  tests/capability tests/headroom_route tests/test_phase3_init_wizard.py 
+  tests/test_phase4_active_model_detection.py tests/test_readme_commands.py -q
+</code></pre>
+<p>The original workflow regression group passed, including model interchangeability, normal startup, shared dashboard/session, original Supervisor execution, direct/agent switching and fixed target-memory policy. Only the scopes named in the command were executed; this is not an unfiltered full historical-project test claim.</p>
+<h2>New routing checks</h2>
+<p>The tests exercise separate proxy and upstream credentials; explicit direct/no-LiteLLM backend selection; actual local HTTP subprocesses and the real private guard; both selected model paths; refusal to accept health-only or forged replies; one-use admission that prevents a second native generation; preservation of output caps and tool inventories; and the equivalent Headroom output-field rename.</p>
+<p>An additional synthetic ASGI/Uvicorn/HTTPX server runs under the real network guard and forwards through the private HTTP callback. It is explicitly <strong>not</strong> the installed Headroom compression engine. Tests also block external DNS, remote IP connections, a different local port, HTTPX redirects and asynchronous requests outside the route, and spawned subprocesses. Those attempts are rejected before their disallowed connection is made.</p>
+<p>The 2.9 synthetic proxy did not model provider selection. The corrected fixture rejects an <code>openai</code> backend choice and requires distinct proxy/upstream auth, so the old routing assumption can no longer pass merely because a target environment variable exists.</p>
+<p>Routing errors have their own session counter. A failed route handshake does not fabricate native usage, response counts, a model/tool pass, or a generation benchmark. Test data contains fixed text and synthetic tool responses, not real user prompts or cloud credentials.</p>
+<h2>Update checks</h2>
+<p><strong>Eight updater tests passed.</strong> They cover customized configuration and checkpoint-approval preservation, workspace/key/environment/log preservation, idempotent application, local-edit refusal, active-session lock refusal, payload corruption, symlinked source/config refusal, and rollback after a simulated write error. The source patch does not call pip, reinstall Headroom/MLX, download weights, or change memory settings.</p>
+<p>All changed Python files parse with Python 3.11 syntax. All five Bash command blocks in the recovery guide pass <code>bash -n</code>. The 2.9 common configuration is byte-identical in the build tree. The fixed-resource implementation, retry policy and Claude restrictions are unchanged. Payload hashes and the extracted final ZIP are verified independently.</p>
+<h2>What has not been run</h2>
+<p>No installed Headroom compression engine, actual Claude CLI, native MLX/Metal or llama.cpp inference, physical-Mac memory observation, or Pac-Man/Raschka model run was executed here. The no-model <code>check_headroom_route</code> command must therefore run against the user's real Headroom installation before any further model request. A successful local-route check proves that tested request path and authentication, not compressor accuracy or a model's tool capability. Actual startup readiness follows separately.</p>
+<p>The Python/HTTPX outbound guard is not an OS network sandbox, and no OS firewall or 16 GB hard-memory isolation is claimed. The user's 64 GB M2 Pro remains a larger host subject to an unchanged 16 GiB capacity policy; neither compute nor paging behavior is emulated.</p>
+<h2>Evidence files</h2>
+<ul>
+<li><code>controller-final.txt</code>: the single final 473-pass run.</li>
+<li><code>tests-final.txt</code>: the separate 26-test routing run (already contained in the 473).</li>
+<li><code>updater-tests.txt</code>: eight installation/rollback checks.</li>
+<li><code>static-checks.json</code>: syntax and configuration comparison.</li>
+</ul>
+<p>These are controller-validation artifacts. They contain no pre-populated model success result.</p>
+</body></html>

@@ -1,0 +1,22 @@
+[
+  {
+    "file": "LOOP.md",
+    "sha256": "7cd25d2f946a7ab08a2fb357dcfdb0916ffaf9605f2d7599ade70dd6e4ad6458",
+    "lines": 482
+  },
+  {
+    "file": "HEADROOM.md",
+    "sha256": "91e045b1ff7016b08e44a32650067c9b5f216a66d08ca416d73d8ea1ef4d6e5d",
+    "lines": 257
+  },
+  {
+    "file": "MEMORY.md",
+    "sha256": "ae809c77820c64f2e2a0cec1c2a15190670f1b6218f24b5f9fb4bbcb7706793c",
+    "lines": 398
+  },
+  {
+    "file": "README.md",
+    "sha256": "0f0a1aa9c0448e53ab4ac7526cfcff2a7c0fdc0146be56691216255f951b6c17",
+    "lines": 1995
+  }
+]

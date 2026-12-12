@@ -1,0 +1,248 @@
+tests/audit/test_backend_dashboard.py::test_all_18_recorded_responses_through_engine_state_dashboard[bonsai-ternary-1]
+tests/audit/test_backend_dashboard.py::test_all_18_recorded_responses_through_engine_state_dashboard[bonsai-ternary-2]
+tests/audit/test_backend_dashboard.py::test_all_18_recorded_responses_through_engine_state_dashboard[bonsai-ternary-3]
+tests/audit/test_backend_dashboard.py::test_all_18_recorded_responses_through_engine_state_dashboard[bonsai-ternary-4]
+tests/audit/test_backend_dashboard.py::test_all_18_recorded_responses_through_engine_state_dashboard[bonsai-ternary-5]
+tests/audit/test_backend_dashboard.py::test_all_18_recorded_responses_through_engine_state_dashboard[bonsai-ternary-6]
+tests/audit/test_backend_dashboard.py::test_all_18_recorded_responses_through_engine_state_dashboard[bonsai-ternary-7]
+tests/audit/test_backend_dashboard.py::test_all_18_recorded_responses_through_engine_state_dashboard[bonsai-ternary-8]
+tests/audit/test_backend_dashboard.py::test_all_18_recorded_responses_through_engine_state_dashboard[bonsai-ternary-9]
+tests/audit/test_backend_dashboard.py::test_all_18_recorded_responses_through_engine_state_dashboard[bonsai-ternary-10]
+tests/audit/test_backend_dashboard.py::test_all_18_recorded_responses_through_engine_state_dashboard[bonsai-ternary-11]
+tests/audit/test_backend_dashboard.py::test_all_18_recorded_responses_through_engine_state_dashboard[bonsai-ternary-12]
+tests/audit/test_backend_dashboard.py::test_all_18_recorded_responses_through_engine_state_dashboard[qwen38-iq2s-1]
+tests/audit/test_backend_dashboard.py::test_all_18_recorded_responses_through_engine_state_dashboard[qwen38-iq2s-2]
+tests/audit/test_backend_dashboard.py::test_all_18_recorded_responses_through_engine_state_dashboard[qwen38-iq2s-3]
+tests/audit/test_backend_dashboard.py::test_all_18_recorded_responses_through_engine_state_dashboard[qwen38-iq2s-4]
+tests/audit/test_backend_dashboard.py::test_all_18_recorded_responses_through_engine_state_dashboard[qwen38-iq2s-5]
+tests/audit/test_backend_dashboard.py::test_all_18_recorded_responses_through_engine_state_dashboard[qwen38-iq2s-6]
+tests/audit/test_backend_dashboard.py::test_archived_responses_via_real_http_subprocess_and_common_dashboard[bonsai-ternary]
+tests/audit/test_backend_dashboard.py::test_archived_responses_via_real_http_subprocess_and_common_dashboard[qwen38-iq2s]
+tests/audit/test_backend_dashboard.py::test_wrong_reported_model_rejected_not_attributed
+tests/audit/test_backend_dashboard.py::test_malformed_optional_cache_metadata_never_crashes[None]
+tests/audit/test_backend_dashboard.py::test_malformed_optional_cache_metadata_never_crashes[value1]
+tests/audit/test_backend_dashboard.py::test_malformed_optional_cache_metadata_never_crashes[value2]
+tests/audit/test_backend_dashboard.py::test_malformed_optional_cache_metadata_never_crashes[bad]
+tests/audit/test_backend_dashboard.py::test_malformed_optional_cache_metadata_never_crashes[True]
+tests/audit/test_backend_dashboard.py::test_malformed_optional_cache_metadata_never_crashes[42]
+tests/audit/test_backend_dashboard.py::test_invalid_native_rate_unavailable[inf]
+tests/audit/test_backend_dashboard.py::test_invalid_native_rate_unavailable[-inf]
+tests/audit/test_backend_dashboard.py::test_invalid_native_rate_unavailable[nan]
+tests/audit/test_backend_dashboard.py::test_invalid_native_rate_unavailable[True]
+tests/audit/test_backend_dashboard.py::test_invalid_native_rate_unavailable[-3]
+tests/audit/test_backend_dashboard.py::test_invalid_native_rate_unavailable[123]
+tests/audit/test_backend_dashboard.py::test_invalid_native_rate_unavailable[value6]
+tests/audit/test_backend_dashboard.py::test_invalid_native_rate_unavailable[value7]
+tests/audit/test_backend_dashboard.py::test_llama_cache_fallback_has_explicit_source
+tests/audit/test_backend_dashboard.py::test_cached_count_cannot_exceed_input
+tests/audit/test_backend_dashboard.py::test_mlx_never_inherits_llama_or_other_backend_rate
+tests/audit/test_backend_dashboard.py::test_rejected_truncated_tool_retains_evidence
+tests/audit/test_backend_dashboard.py::test_plain_truncation_not_shown_as_success
+tests/audit/test_backend_dashboard.py::test_context_reject_preserves_previous_observed_model
+tests/audit/test_backend_dashboard.py::test_inflight_rejection_recorded_separately
+tests/audit/test_backend_dashboard.py::test_pid_reuse_never_shows_ready_or_foreign_rss[manager]
+tests/audit/test_backend_dashboard.py::test_pid_reuse_never_shows_ready_or_foreign_rss[backend]
+tests/audit/test_backend_dashboard.py::test_stale_heartbeat_invalidates_displayed_gate
+tests/audit/test_backend_dashboard.py::test_invalid_session_record_is_diagnostic_not_crash[value0]
+tests/audit/test_backend_dashboard.py::test_invalid_session_record_is_diagnostic_not_crash[value1]
+tests/audit/test_backend_dashboard.py::test_invalid_session_record_is_diagnostic_not_crash[42]
+tests/audit/test_backend_dashboard.py::test_invalid_session_record_is_diagnostic_not_crash[bad]
+tests/audit/test_backend_dashboard.py::test_invalid_session_record_is_diagnostic_not_crash[True]
+tests/audit/test_backend_dashboard.py::test_invalid_session_record_is_diagnostic_not_crash[value5]
+tests/audit/test_backend_dashboard.py::test_old_model_digest_and_incomplete_json_lines_are_ignored
+tests/audit/test_backend_dashboard.py::test_stopped_session_cannot_be_resurrected_by_late_thread
+tests/audit/test_backend_dashboard.py::test_late_response_cannot_revive_failed_worker
+tests/audit/test_backend_dashboard.py::test_verify_not_running_is_failure_without_model_load
+tests/audit/test_backend_dashboard.py::test_invalid_evaluation_counts_never_reach_dashboard[progress0]
+tests/audit/test_backend_dashboard.py::test_invalid_evaluation_counts_never_reach_dashboard[progress1]
+tests/audit/test_backend_dashboard.py::test_invalid_evaluation_counts_never_reach_dashboard[progress2]
+tests/audit/test_backend_dashboard.py::test_invalid_evaluation_counts_never_reach_dashboard[progress3]
+tests/audit/test_backend_dashboard.py::test_invalid_evaluation_counts_never_reach_dashboard[progress4]
+tests/audit/test_backend_dashboard.py::test_invalid_evaluation_counts_never_reach_dashboard[progress5]
+tests/audit/test_backend_dashboard.py::test_invalid_evaluation_counts_never_reach_dashboard[progress6]
+tests/audit/test_backend_dashboard.py::test_invalid_evaluation_counts_never_reach_dashboard[progress7]
+tests/audit/test_backend_dashboard.py::test_evaluation_progress_requires_active_matching_operation
+tests/audit/test_backend_dashboard.py::test_all_native_reasoning_fields_refused_in_non_thinking_mode[reasoning]
+tests/audit/test_backend_dashboard.py::test_all_native_reasoning_fields_refused_in_non_thinking_mode[reasoning_content]
+tests/audit/test_backend_dashboard.py::test_all_native_reasoning_fields_refused_in_non_thinking_mode[thinking]
+tests/audit/test_backend_dashboard.py::test_native_process_exit_invalidates_dashboard_and_verification[bonsai-ternary]
+tests/audit/test_backend_dashboard.py::test_native_process_exit_invalidates_dashboard_and_verification[qwen38-iq2s]
+tests/audit/test_backend_dashboard.py::test_all_launch_flags_exist_in_archived_real_runtime_help[bonsai-ternary]
+tests/audit/test_backend_dashboard.py::test_all_launch_flags_exist_in_archived_real_runtime_help[qwen38-iq2s]
+tests/m4/test_evals.py::test_reasoning_uses_loaded_scorer_and_preserves_failures
+tests/m4/test_evals.py::test_transport_failure_stops_without_fabricating_remaining_rows
+tests/m4/test_evals.py::test_speed_uses_prompt_generator_and_no_invented_decode
+tests/m4/test_evals.py::test_agent_requires_execution_ack
+tests/m4/test_evals.py::test_agent_adapter_with_synthetic_claude_and_real_pytest
+tests/m4/test_evals.py::test_checked_suite_refuses_missing_source_record
+tests/m4/test_integration.py::test_only_two_profiles
+tests/m4/test_integration.py::test_native_commands[bonsai-ternary]
+tests/m4/test_integration.py::test_native_commands[qwen38-iq2s]
+tests/m4/test_integration.py::test_config_does_not_overwrite
+tests/m4/test_integration.py::test_config_invalid[context_tokens-32768]
+tests/m4/test_integration.py::test_config_invalid[output_tokens--1]
+tests/m4/test_integration.py::test_config_invalid[token_margin-0]
+tests/m4/test_integration.py::test_config_invalid[gateway_port-80]
+tests/m4/test_integration.py::test_key_permissions_and_idempotence
+tests/m4/test_integration.py::test_loopback_boundary[https://127.0.0.1:5]
+tests/m4/test_integration.py::test_loopback_boundary[http://api.anthropic.com]
+tests/m4/test_integration.py::test_loopback_boundary[http://evil@127.0.0.1:4]
+tests/m4/test_integration.py::test_loopback_boundary[file:///tmp/x]
+tests/m4/test_integration.py::test_loopback_boundary[http://127.0.0.1:3?url=x]
+tests/m4/test_integration.py::test_text_translation
+tests/m4/test_integration.py::test_unsupported_semantics_refused[extra0]
+tests/m4/test_integration.py::test_unsupported_semantics_refused[extra1]
+tests/m4/test_integration.py::test_unsupported_semantics_refused[extra2]
+tests/m4/test_integration.py::test_unsupported_semantics_refused[extra3]
+tests/m4/test_integration.py::test_unsupported_semantics_refused[extra4]
+tests/m4/test_integration.py::test_unsupported_semantics_refused[extra5]
+tests/m4/test_integration.py::test_unsupported_semantics_refused[extra6]
+tests/m4/test_integration.py::test_tool_roundtrip_translation
+tests/m4/test_integration.py::test_unknown_tool_result_rejected
+tests/m4/test_integration.py::test_native_tool_response_and_sse
+tests/m4/test_integration.py::test_malformed_backend_refused[response0]
+tests/m4/test_integration.py::test_malformed_backend_refused[response1]
+tests/m4/test_integration.py::test_malformed_backend_refused[response2]
+tests/m4/test_integration.py::test_malformed_backend_refused[response3]
+tests/m4/test_integration.py::test_malformed_backend_refused[response4]
+tests/m4/test_integration.py::test_malformed_backend_refused[response5]
+tests/m4/test_integration.py::test_no_text_tool_repair
+tests/m4/test_integration.py::test_truncation_preserved
+tests/m4/test_integration.py::test_unexpected_reasoning
+tests/m4/test_integration.py::test_budget_blocks_before_inference
+tests/m4/test_integration.py::test_output_cap_logged_not_context_increase
+tests/m4/test_integration.py::test_timeout_poisons_no_retry
+tests/m4/test_integration.py::test_busy_rejected
+tests/m4/test_integration.py::test_count_mismatch_stops_session
+tests/m4/test_integration.py::test_post_validated_tool_selection_on_mlx
+tests/m4/test_integration.py::test_probe_has_no_real_tool_execution
+tests/m4/test_integration.py::test_failed_probe_no_gate
+tests/m4/test_integration.py::test_http_auth_and_loopback
+tests/m4/test_integration.py::test_http_message_and_count
+tests/m4/test_integration.py::test_http_sse
+tests/m4/test_integration.py::test_http_host_and_origin_protection
+tests/m4/test_integration.py::test_gateway_unaccepted_requests[model-other]
+tests/m4/test_integration.py::test_gateway_unaccepted_requests[stream-True]
+tests/m4/test_integration.py::test_gateway_unaccepted_requests[n-2]
+tests/m4/test_integration.py::test_gateway_unaccepted_requests[max_tokens--1]
+tests/m4/test_integration.py::test_gateway_unaccepted_requests[response_format-value4]
+tests/m4/test_integration.py::test_protected_paths[tests/test_x.py]
+tests/m4/test_integration.py::test_protected_paths[test_x.py]
+tests/m4/test_integration.py::test_protected_paths[conftest.py]
+tests/m4/test_integration.py::test_protected_paths[src/conftest.py]
+tests/m4/test_integration.py::test_protected_paths[pyproject.toml]
+tests/m4/test_integration.py::test_protected_paths[.env]
+tests/m4/test_integration.py::test_protected_paths[data.json]
+tests/m4/test_integration.py::test_protected_paths[x.so]
+tests/m4/test_integration.py::test_protected_paths[tests/helper.py]
+tests/m4/test_integration.py::test_candidate_paths[src/app.py]
+tests/m4/test_integration.py::test_candidate_paths[module.py]
+tests/m4/test_integration.py::test_candidate_paths[AGENT_FINAL_ANSWER.md]
+tests/m4/test_integration.py::test_verifier_accepts_only_source_changes
+tests/m4/test_integration.py::test_verifier_refuses_symlink
+tests/m4/test_integration.py::test_pytest_command_uses_same_args_no_uv_network
+tests/m4/test_integration.py::test_claude_command_restricts_tools
+tests/m4/test_integration.py::test_claude_environment_no_cloud_fallback
+tests/m4/test_integration.py::test_cli_dispatch_does_not_load_legacy_config
+tests/m4/test_integration.py::test_fetch_requires_exact_reviewed_remote
+tests/m4/test_integration.py::test_native_count_missing_tools_is_refused
+tests/m4/test_integration.py::test_native_count_endpoint
+tests/m4/test_integration.py::test_native_count_template_fallback
+tests/m4/test_integration.py::test_status_not_automatically_tool_ready
+tests/m4/test_integration.py::test_malformed_shapes_rejected_before_inference[extra0]
+tests/m4/test_integration.py::test_malformed_shapes_rejected_before_inference[extra1]
+tests/m4/test_integration.py::test_malformed_shapes_rejected_before_inference[extra2]
+tests/m4/test_integration.py::test_malformed_shapes_rejected_before_inference[extra3]
+tests/m4/test_integration.py::test_hidden_or_nested_non_source_changes_protected[.claude/helpers.py]
+tests/m4/test_integration.py::test_hidden_or_nested_non_source_changes_protected[src/.hidden/runner.py]
+tests/m4/test_integration.py::test_hidden_or_nested_non_source_changes_protected[other/AGENT_FINAL_ANSWER.md]
+tests/test_phase3_init_wizard.py::test_init_writes_config_and_bootstrap_plan
+tests/test_phase3_init_wizard.py::test_init_refuses_overwrite_without_force
+tests/test_phase3_init_wizard.py::test_init_force_overwrites_existing_config
+tests/test_phase3_init_wizard.py::test_init_non_interactive_uses_explicit_template
+tests/test_phase3_init_wizard.py::test_init_force_flag_via_extra_overwrites
+tests/test_phase3_init_wizard.py::test_model_help_does_not_load_workspace_config
+tests/test_phase4_active_model_detection.py::test_detect_backend_and_model_from_process_cmdline
+tests/test_phase4_active_model_detection.py::test_detect_running_model_prefers_process_model
+tests/test_phase4_active_model_detection.py::test_detect_running_model_http_fallbacks
+tests/test_readme_commands.py::test_readme_bash_commands_are_well_formed_and_resolvable
+tests/unified/test_unified.py::test_only_canonical_config_is_accepted
+tests/unified/test_unified.py::test_normal_config_loader_uses_same_values
+tests/unified/test_unified.py::test_model_selection_changes_only_common_file
+tests/unified/test_unified.py::test_code_approval_hash_is_persisted_and_required
+tests/unified/test_unified.py::test_invalid_shared_settings_fail[session-context_tokens-65536]
+tests/unified/test_unified.py::test_invalid_shared_settings_fail[session-output_tokens-6000]
+tests/unified/test_unified.py::test_invalid_shared_settings_fail[claude-tools-value2]
+tests/unified/test_unified.py::test_invalid_shared_settings_fail[dashboard-auto_start-yes]
+tests/unified/test_unified.py::test_invalid_shared_settings_fail[evaluations-speed_words-value4]
+tests/unified/test_unified.py::test_invalid_shared_settings_fail[evaluations-remote-https://elsewhere.invalid/repo]
+tests/unified/test_unified.py::test_standard_startup_dashboard_and_client_share_identity[bonsai-ternary]
+tests/unified/test_unified.py::test_standard_startup_dashboard_and_client_share_identity[qwen38-iq2s]
+tests/unified/test_unified.py::test_manual_config_edit_never_switches_live_model
+tests/unified/test_unified.py::test_stale_session_header_is_refused
+tests/unified/test_unified.py::test_configuration_drift_blocks_even_direct_gateway_request
+tests/unified/test_unified.py::test_live_restart_never_reattaches_existing_client
+tests/unified/test_unified.py::test_dashboard_ignores_stale_and_legacy_metrics
+tests/unified/test_unified.py::test_worker_death_is_not_http_readiness
+tests/unified/test_unified.py::test_claude_environment_points_to_exact_managed_session
+tests/unified/test_unified.py::test_common_startup_is_not_old_supervisor
+tests/unified/test_unified.py::test_interactive_cli_uses_real_gateway_with_stub_claude
+tests/unified/test_unified.py::test_reasoning_results_and_dashboard_share_session
+tests/unified/test_unified.py::test_no_second_configuration_written_by_init
+tests/unified/test_unified.py::test_cli_scripts_choose_single_interpreter_and_existing_entrypoints
+tests/unified/test_unified.py::test_occupied_port_still_refused_when_reuse_enabled
+tests/unified/test_unified.py::test_automatic_tty_dashboard_follows_and_stops_with_owned_session
+
+==================================== ERRORS ====================================
+_________________ ERROR collecting tests/test_phase2_modes.py __________________
+ImportError while importing test module '/mnt/data/kowalski_audit_work/kowalski-unified/tests/test_phase2_modes.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.13/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_phase2_modes.py:18: in <module>
+    from llmstack.modes.plan_mode import PlanMode
+llmstack/modes/__init__.py:5: in <module>
+    from .watch_mode import WatchMode
+llmstack/modes/watch_mode.py:8: in <module>
+    from watchdog.events import FileSystemEventHandler
+E   ModuleNotFoundError: No module named 'watchdog'
+____________ ERROR collecting tests/test_phase3_5_loop_strategy.py _____________
+ImportError while importing test module '/mnt/data/kowalski_audit_work/kowalski-unified/tests/test_phase3_5_loop_strategy.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.13/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_phase3_5_loop_strategy.py:34: in <module>
+    from llmstack.core.supervisor import Supervisor
+llmstack/core/supervisor.py:13: in <module>
+    from llmstack.modes.watch_mode import WatchMode
+llmstack/modes/__init__.py:5: in <module>
+    from .watch_mode import WatchMode
+llmstack/modes/watch_mode.py:8: in <module>
+    from watchdog.events import FileSystemEventHandler
+E   ModuleNotFoundError: No module named 'watchdog'
+____________ ERROR collecting tests/test_phase3_pluggable_gates.py _____________
+ImportError while importing test module '/mnt/data/kowalski_audit_work/kowalski-unified/tests/test_phase3_pluggable_gates.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.13/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_phase3_pluggable_gates.py:19: in <module>
+    from llmstack.core.supervisor import Supervisor
+llmstack/core/supervisor.py:13: in <module>
+    from llmstack.modes.watch_mode import WatchMode
+llmstack/modes/__init__.py:5: in <module>
+    from .watch_mode import WatchMode
+llmstack/modes/watch_mode.py:8: in <module>
+    from watchdog.events import FileSystemEventHandler
+E   ModuleNotFoundError: No module named 'watchdog'
+=========================== short test summary info ============================
+ERROR tests/test_phase2_modes.py
+ERROR tests/test_phase3_5_loop_strategy.py
+ERROR tests/test_phase3_pluggable_gates.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 3 errors during collection !!!!!!!!!!!!!!!!!!!!
+194 tests collected, 3 errors in 0.26s

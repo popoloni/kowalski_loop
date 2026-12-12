@@ -1,0 +1,324 @@
+{
+  "schema_version": 1,
+  "stage": "M6",
+  "milestones": [
+    "M1",
+    "M2",
+    "M3",
+    "M4",
+    "M5",
+    "M6"
+  ],
+  "previous_stage": "../M5/stage.json",
+  "progression": "Run this stage only after explicit operator selection. Advance only after independent acceptance of the previous stage; seed the next run from an immutable copy of its accepted product.",
+  "spec": "spec/SPEC.md",
+  "spec_extra": [
+    "spec/maze.txt"
+  ],
+  "canonical_spec": "../../spec/SPEC.md",
+  "canonical_spec_sha256": "c997d9bb0d356798d152caefcf0e41ac7c8759aa27b7a53e58d82f6bdd77f076",
+  "spec_sha256": "d29c1adcaaed271014d0c3decdcf613dce355c4632bb30694035bb6913bea38d",
+  "maze_sha256": "8a996b264dd7d72144c854dcec2f55928fd8bfcda2a16869857b601a728e57c7",
+  "criteria": [
+    "AC-1.1",
+    "AC-1.2",
+    "AC-1.3",
+    "AC-1.4",
+    "AC-1.5",
+    "AC-1.6",
+    "AC-1.7",
+    "AC-1.8",
+    "AC-1.9",
+    "AC-1.10",
+    "AC-1.11",
+    "AC-1.12",
+    "AC-2.1",
+    "AC-2.2",
+    "AC-2.3",
+    "AC-2.4",
+    "AC-2.5",
+    "AC-2.6",
+    "AC-2.7",
+    "AC-2.8",
+    "AC-2.9",
+    "AC-2.10",
+    "AC-2.11",
+    "AC-2.12",
+    "AC-3.1",
+    "AC-3.2",
+    "AC-3.3",
+    "AC-3.4",
+    "AC-3.5",
+    "AC-3.6",
+    "AC-3.7",
+    "AC-3.8",
+    "AC-3.9",
+    "AC-3.10",
+    "AC-3.11",
+    "AC-3.12",
+    "AC-3.13",
+    "AC-3.14",
+    "AC-3.15",
+    "AC-3.16",
+    "AC-3.17",
+    "AC-4.1",
+    "AC-4.2",
+    "AC-4.3",
+    "AC-4.4",
+    "AC-4.5",
+    "AC-4.6",
+    "AC-4.7",
+    "AC-4.8",
+    "AC-4.9",
+    "AC-4.10",
+    "AC-4.11",
+    "AC-5.1",
+    "AC-5.2",
+    "AC-5.3",
+    "AC-5.4",
+    "AC-5.5",
+    "AC-5.6",
+    "AC-5.7",
+    "AC-5.8",
+    "AC-5.9",
+    "AC-5.10",
+    "AC-5.11",
+    "AC-5.12",
+    "AC-6.1",
+    "AC-6.2",
+    "AC-6.3",
+    "AC-6.4",
+    "AC-6.5",
+    "AC-6.6",
+    "AC-6.7",
+    "AC-6.8",
+    "AC-6.9",
+    "AC-6.10",
+    "AC-6.11",
+    "AC-6.12",
+    "AC-6.13",
+    "AC-6.14",
+    "AC-6.15",
+    "AC-6.16",
+    "AC-6.17",
+    "AC-6.18",
+    "AC-6.19",
+    "AC-6.20"
+  ],
+  "expected_tests": 84,
+  "verifier_scope_arguments": [
+    "--milestones",
+    "M1,M2,M3,M4,M5,M6"
+  ],
+  "upstream": {
+    "repository": "https://github.com/popoloni/loopeng4aiagents",
+    "commit": "cd4baee43c8ce6149dad16d0c0aab8b2bd151f60",
+    "path": "3-loop/examples/example_spark_run",
+    "license": "Apache-2.0"
+  },
+  "source_fragments": [
+    {
+      "id": "1. Product summary",
+      "start_line": 7,
+      "line_count": 5,
+      "sha256": "18707affdac386e6a707545fbddd6d5215869fdbd02d3f74395274fc2682d846"
+    },
+    {
+      "id": "2. Glossary",
+      "start_line": 13,
+      "line_count": 15,
+      "sha256": "68453ba305ef7b95f6e54e83cb1d8f496d071b3215e9caf1e84663dab28f539f"
+    },
+    {
+      "id": "3. Architecture constraints",
+      "start_line": 29,
+      "line_count": 9,
+      "sha256": "615c8683bbb8c289fcbb359cb53096a1f1f7ca93580c541dd9c336bc18c1df50"
+    },
+    {
+      "id": "4. Visual identity (original)",
+      "start_line": 39,
+      "line_count": 9,
+      "sha256": "047ee4e37b89b9dd93eebaac5e722d96962745ffda0c9f427bd5977153e808f5"
+    },
+    {
+      "id": "5. World model",
+      "start_line": 49,
+      "line_count": 81,
+      "sha256": "6756a5d38be82e62a1762e95600d9a0b31715af99bd32c0b0daaa936fdb122cb"
+    },
+    {
+      "id": "6. Test hook contract",
+      "start_line": 131,
+      "line_count": 48,
+      "sha256": "1f08c234a7f096acce4ebabd4e6137f4df349b4e961d739f086abf7efa831136"
+    },
+    {
+      "id": "7.1 Phases",
+      "start_line": 182,
+      "line_count": 13,
+      "sha256": "bc3b0c2ce29667ae19ff15c2153ac3b00cc6f7df98681a6ccee4ab8f76e7b0c7"
+    },
+    {
+      "id": "7.2 Collecting",
+      "start_line": 196,
+      "line_count": 5,
+      "sha256": "03ed0bff7e1e478560b2abd1a3a29b53b345faa4b453af5c3d4fa438ac8b5597"
+    },
+    {
+      "id": "7.3 Drone states and the dock",
+      "start_line": 202,
+      "line_count": 17,
+      "sha256": "8418fe7221e205369441bc96b86a05275c2fbbbcb0e53d3cecb936e6dfa56e25"
+    },
+    {
+      "id": "7.4 Targets",
+      "start_line": 220,
+      "line_count": 12,
+      "sha256": "218968d18f09d521ed6fee00ac5da8ae639a4a30a5a01e51ef4af535cb8ded80"
+    },
+    {
+      "id": "7.5 Drone decision rule",
+      "start_line": 233,
+      "line_count": 12,
+      "sha256": "7128d7c7c8a47515a0d344c77afa5f55aef3c494ba23128f6d65a02fa630de06"
+    },
+    {
+      "id": "7.6 Mode schedule",
+      "start_line": 246,
+      "line_count": 5,
+      "sha256": "6c5e52439c437ddd3762db57ed901151d265949bdcee7158843cdabfc4dbe00f"
+    },
+    {
+      "id": "7.7 Collisions",
+      "start_line": 252,
+      "line_count": 9,
+      "sha256": "125090fc0aa0fa203430e7ebc9bf148fc994150bfd9aabb3f99550a0d2fc88c6"
+    },
+    {
+      "id": "7.8 Overload",
+      "start_line": 262,
+      "line_count": 6,
+      "sha256": "1e81cfa3c3f99845b4848d80b61c6c5ffe721023e90560ed2f4979eac2354d94"
+    },
+    {
+      "id": "7.9 Bonus items",
+      "start_line": 269,
+      "line_count": 6,
+      "sha256": "80e558b8d613027aebe0b544723ee4f170ef1c77e9226006f065d5fae4dbce7c"
+    },
+    {
+      "id": "7.10 Lives and extra life",
+      "start_line": 276,
+      "line_count": 4,
+      "sha256": "90b1ed2c5b1b83c8a0fb193455281143bad46a29aac9b459bf6f9b7094d8c40b"
+    },
+    {
+      "id": "7.11 High score",
+      "start_line": 281,
+      "line_count": 4,
+      "sha256": "7f42b99ad1250dd7ebfcde7325f2beea32458b0cb5d66fa76654a227685be928"
+    },
+    {
+      "id": "8.1 Speeds (tiles per second)",
+      "start_line": 288,
+      "line_count": 9,
+      "sha256": "dff4d7840da838dd693f3638cf3983291d49fa96d98091210d25fd494abae963"
+    },
+    {
+      "id": "8.2 Mode schedule (seconds; 60 ticks per second)",
+      "start_line": 298,
+      "line_count": 7,
+      "sha256": "dc84faf01a0f31a7182e78f7b9302b6e106d840b5d3e77d850a862db779ff35a"
+    },
+    {
+      "id": "8.3 Overload duration (ticks)",
+      "start_line": 306,
+      "line_count": 5,
+      "sha256": "c62c00e56398144de42776ec7bde6581d1bbbdacbff7df2a92dfe934e1de2199"
+    },
+    {
+      "id": "8.4 Release thresholds (`bitsEaten`)",
+      "start_line": 312,
+      "line_count": 7,
+      "sha256": "f9adf95ccc363b8e07913d8acb1bd619d57b14a47990996c24593b2e58bd2989"
+    },
+    {
+      "id": "8.5 Bonus items",
+      "start_line": 320,
+      "line_count": 6,
+      "sha256": "2496fd8d1305f6b61e3d14674839f9ed3ccad11c6659790d43ad690813d0f824"
+    },
+    {
+      "id": "8.6 Overdrive",
+      "start_line": 327,
+      "line_count": 3,
+      "sha256": "4d3e6266dfec0f50b6debe764d2b300aa6ea19559a3f073d55468bae42403974"
+    },
+    {
+      "id": "8.7 Scores",
+      "start_line": 331,
+      "line_count": 3,
+      "sha256": "34d6dc09ef61fd60a2ee88abbc0b7c454336d818b2de8d2aee2422973dc151ab"
+    },
+    {
+      "id": "9. Presentation",
+      "start_line": 335,
+      "line_count": 45,
+      "sha256": "b62b3ad329036fb1e07caada2e58130cf17881e80fac5c182980618c3eeec236"
+    },
+    {
+      "id": "10. Non-functional requirements",
+      "start_line": 381,
+      "line_count": 7,
+      "sha256": "57c3e3eaf0cda643b59418823f6e03b11ec082cc42b87423238ba95c91883e41"
+    },
+    {
+      "id": "M1 — Foundation",
+      "start_line": 393,
+      "line_count": 14,
+      "sha256": "a2006d29fa94cb3d3b20aa85a48a8f69bc22af814cf0a5fc4897fa6f6e47df67"
+    },
+    {
+      "id": "M2 — Spark",
+      "start_line": 408,
+      "line_count": 14,
+      "sha256": "b8fa2da9c7ef253c6bca792cdf0e7181b4f090d497ca3a0ff0cbca5c9c8e1f83"
+    },
+    {
+      "id": "M3 — Drones",
+      "start_line": 423,
+      "line_count": 19,
+      "sha256": "6b6d101dc44509f1c497a54a4f8f04955cd59e132e72397c4309235526dca39d"
+    },
+    {
+      "id": "M4 — Overload",
+      "start_line": 443,
+      "line_count": 13,
+      "sha256": "e79e3e685302e51b731062a0d32b2f25698e02cf6d8dba6c6cf3e7870e8ae6a8"
+    },
+    {
+      "id": "M5 — Progression",
+      "start_line": 457,
+      "line_count": 14,
+      "sha256": "72661108034cdf4c9d27d208632a5bdc7937fb9dbbed99d3e915b4b54450d6d2"
+    },
+    {
+      "id": "M6 — Shell, audio, input and accessibility",
+      "start_line": 472,
+      "line_count": 23,
+      "sha256": "dfcc3d7f3fbd07c9fd8d511258fb84c9a0ef82f26de19736fbeaa9fa09105a03"
+    },
+    {
+      "id": "12. Out of scope",
+      "start_line": 496,
+      "line_count": 3,
+      "sha256": "f6387610d2ff25a3bc6354248242fb49bcbb79b92643c328f85886539a37a186"
+    }
+  ],
+  "notes": [
+    "No game implementation or seed code is supplied.",
+    "Normative source fragments and acceptance criteria are copied verbatim. Stage-boundary prose schedules effects without changing numeric values or verifier criteria.",
+    "Browser/pixel evidence is automated; human visual/playability review remains separate."
+  ]
+}

@@ -1,0 +1,1 @@
+Replayed 18 historical records through real local controller/gateway/dashboard; both read-only consistency checks passed. No new inference.

@@ -1,0 +1,174 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DIRECT-PACMAN</title><style>*{box-sizing:border-box}body{margin:0;color:#1e3341;background:#fff;font:18px/1.72 Georgia,serif}main{max-width:1040px;margin:35px auto 80px;padding:0 24px}h1,h2,h3,nav,table{font-family:system-ui,sans-serif}h1{font-size:40px;line-height:1.16}h2{font-size:26px;margin-top:2em;border-top:1px solid #ccdce2;padding-top:22px}a{color:#146877}code{font:0.86em ui-monospace,SFMono-Regular,monospace;overflow-wrap:anywhere}pre{overflow:auto;padding:20px;background:#f2f6f8;border-left:4px solid #167785;line-height:1.5}pre code{white-space:pre;overflow-wrap:normal}table{display:block;overflow:auto;font-size:14px;border-collapse:collapse}th,td{padding:10px;border-bottom:1px solid #d3e1e6;vertical-align:top;text-align:left}img{max-width:100%}nav{font:14px system-ui;border-bottom:1px solid #ddd;padding-bottom:16px}@media(max-width:600px){main{padding:0 16px}body{font-size:16px}h1{font-size:30px}h2{font-size:24px}pre{font-size:12px;padding:16px 10px}}</style><main><nav>Direct Pac-Man experiment · Patch 2.8 · Model results not pre-populated</nav><h1>Kowalski direct-mode experiment: a single-file maze game</h1>
+<p><em>Patch 2.8 · 8 October 2026 · For the unified 2.7 installation.</em></p>
+<p><strong>Choose Bonsai or Qwen → start Kowalski normally → monitor the same dashboard → run a bounded direct task. No Claude Code process.</strong> <code>llmstack_config.json</code> remains the sole persistent configuration.</p>
+<p>This patch prepares an experiment; it does not contain a successful Bonsai/Qwen game benchmark. The recent dashboard reports 64 GiB installed RAM. That is a useful development host, but neither success there nor a 12 GiB process-RSS sample demonstrates operation on a physical 16 GiB Mac. The runner records actual RAM and labels larger-host runs accordingly. It never reserves extra RAM to imitate a smaller computer or changes wired-memory limits.</p>
+<p>The second model is <strong>Qwen3.8-27B UD-IQ2_S</strong>, the existing <code>qwen38-iq2s</code> profile—not a Claude 3.8 checkpoint. The two selected model paths, native environments and approvals remain unchanged.</p>
+<h2>What direct means here</h2>
+<p>The original Kowalski direct executor requested raw file contents, then verified the result. Its legacy path could append continuation requests and rewrite a whole file. This managed direct adapter preserves the code-generation/verification pattern but deliberately does not reuse those unbounded-history and partial-write behaviors.</p>
+<p>The live route is:</p>
+<pre><code class="language-text">Prepared milestone + small interface contract
+                  ↓
+Kowalski direct runner (fresh messages, no tools)
+                  ↓
+Shared authenticated /v1/chat/completions gateway
+Exact token admission · selected session · native telemetry
+                  ↓
+One backend: Bonsai / MLX-LM OR Qwen IQ2_S / llama.cpp
+                  ↓
+Candidate region → assembled candidate HTML → browser checks
+                  ↓
+Promote the entire single-file milestone only after it passes
+</code></pre>
+<p>The same manager, native process, API key, configuration digest and dashboard are used. This is not a separate curl script bypassing Kowalski's context/identity checks. The direct path sends no Anthropic Messages requests, no tool schemas, no Claude prompt, and no chat history. Its startup gate checks a completed <code>READY</code> text response; it does not require an unused tool round trip. The dashboard labels this <strong>Text gate</strong>, not a tool-use pass. Claude is blocked while direct mode is selected, rather than silently mixing two harnesses.</p>
+<h2>The test application and its limits</h2>
+<p>The prepared plan is in <code>experiments/pacman/PLAN.md</code>; the executable task definition is <code>llmstack/direct/taskpack.py</code>. These are task assets, not additional configuration files. Your current workspace <code>PLAN.md</code> and any existing <code>index.html</code> are not read, modified or replaced.</p>
+<p>Five milestones yield separate single-file snapshots:</p>
+<table>
+<thead>
+<tr>
+  <th>Milestone</th>
+  <th>Model-generated behavior</th>
+  <th>Cumulative checks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>1. Static grid</td>
+  <td>Draw the fixed maze, pellets and player; initialize game state.</td>
+  <td>Actual canvas pixels, initial state, no script errors.</td>
+</tr>
+<tr>
+  <td>2. Movement</td>
+  <td>Arrow-key movement and wall blocking.</td>
+  <td>One-tile moves, invalid-move rejection, walls, prior scene.</td>
+</tr>
+<tr>
+  <td>3. Pellets</td>
+  <td>Collect once, add ten points, win after all pellets.</td>
+  <td>A fixed external route through the maze, repeat visits, score and won state.</td>
+</tr>
+<tr>
+  <td>4. Ghost</td>
+  <td>One legal moving/chasing ghost and loss on contact.</td>
+  <td>Real interval movement, legal steps and collision from both directions.</td>
+</tr>
+<tr>
+  <td>5. Controls</td>
+  <td>Restart, pause/resume and visible control instructions.</td>
+  <td>Keyboard/button reset, paused motion, restored pellets and prior checks.</td>
+</tr>
+</tbody>
+</table>
+<p>The host supplies a <strong>small HTML/CSS envelope, map, state/interface skeleton, canvas and HUD elements</strong>. It does not supply a completed game to the runner. Each model must generate the five JavaScript regions. Accepted earlier regions are kept unchanged; the host assembles all accepted regions into one <code>index.html</code>. Nothing is loaded from a CDN. The stored HTML retains the restrictive Content Security Policy used during verification, including disabled network connections and frames.</p>
+<p>This is an <strong>interface-constrained incremental synthesis test</strong>, not unrestricted whole-repository development or Raschka's benchmark. That narrower task is intentional: it tests whether the model can implement and preserve working behavior without spending its context on agent scaffolding. A supplied test fixture under <code>tests/direct/reference/</code> is clearly marked synthetic, is never sent to the model, and is not promoted into user results.</p>
+<h3>Why the context no longer grows with the conversation</h3>
+<p>Each call contains exactly one short system instruction and one task message: the shared interface contract and current milestone. The current whole HTML, old plans, previous conversations, and prior model responses are not appended. Interfaces, rather than the complete source, carry the dependencies between milestones.</p>
+<p>There are at most <strong>two attempts per milestone</strong>. A second attempt is a fresh region-generation request with bounded external failure feedback. The failed candidate remains on disk but is not returned in the prompt. A timeout, transport error, context overflow or truncated response stops the run; it does not trigger a continuation chain. There is no automatic fallback to Claude or another model.</p>
+<p>The configured baseline is <strong>4,096 total tokens and a 1,536-token output ceiling</strong>, retaining the existing token margin. With the usual 128-token margin, full-budget input allowance is 2,432 tokens. Some stages request a smaller output budget. The installed tokenizer/backend still performs exact admission; no character-count heuristic is used to waive a limit.</p>
+<p>This is a proposed small-context operating profile, not a proven 16 GiB capacity certification. The code does not assume that all future generated snippets or repairs will fit.</p>
+<h2>1. Apply the patch without overwriting configuration</h2>
+<p>Exit Claude, stop Kowalski normally and wait for its owned processes to exit. Extract <code>Kowalski_Direct_Pacman_2_8.zip</code> into Downloads. From any terminal:</p>
+<pre><code class="language-bash">&quot;$HOME/LocalAI/kowalski-unified/env/bin/python&quot; &quot;$HOME/Downloads/Kowalski_Direct_Pacman_2_8/apply_update.py&quot; &quot;$HOME/LocalAI/kowalski-unified&quot;
+</code></pre>
+<p>The updater checks the delivered 2.7 source hashes, backs up replaced files, and refuses unrecognized local edits or a running lifecycle lock. It does not run pip, download weights, execute a model, change macOS settings or modify <code>llmstack_config.json</code>. Do not replace a customized configuration with a default file from an older ZIP.</p>
+<h2>2. Prepare the browser verifier once</h2>
+<p>The verifier uses Playwright and Chromium in the <strong>controller environment</strong>, not the Bonsai environment. Install the version used for this integration's Python-side browser checks and download its matching browser:</p>
+<pre><code class="language-bash">cd &quot;$HOME/LocalAI/kowalski-unified&quot; &amp;&amp;
+env/bin/python -m pip install &quot;playwright==1.57.0&quot; &amp;&amp;
+env/bin/python -m playwright install chromium &amp;&amp;
+env/bin/python -m pip check
+</code></pre>
+<p>These explicit installation commands need a network connection. Subsequent verification runs disable network access in a fresh browser context. They do not use your everyday browser profile or cookies. The controller requests Chromium's sandbox; there is <strong>no automatic <code>--no-sandbox</code> fallback</strong>. A sandbox or browser-launch failure stops before generation.</p>
+<p>Generated JavaScript is still executable code. Use a disposable account without secrets, especially when extending this task. The browser restrictions are not a formal security audit or protection against every browser/OS vulnerability. Playwright documents isolated browser contexts, offline mode, request interception and Chromium's sandbox setting in its <a href="https://playwright.dev/python/docs/api/class-browsercontext">BrowserContext</a>, <a href="https://playwright.dev/python/docs/network">network</a> and <a href="https://playwright.dev/python/docs/api/class-browsertype">BrowserType</a> references.</p>
+<h2>3. Configure the common file explicitly</h2>
+<p>Inspect the proposed changes:</p>
+<pre><code class="language-bash">cd &quot;$HOME/LocalAI/kowalski-unified&quot; &amp;&amp;
+bash bin/kowalski.bash direct configure
+</code></pre>
+<p>Then apply them while the managed session is stopped:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash direct configure --apply
+</code></pre>
+<p>This backs up the existing common file and changes:</p>
+<pre><code class="language-text">session.context_tokens = 4096
+session.output_tokens = 1536
+direct.enabled = true
+direct.task = pacman-mvp-v1
+</code></pre>
+<p>The same <code>direct</code> section also holds the two-attempt ceiling, region/artifact byte limits, browser timeout, run scheduling budget, temperature and observed-memory thresholds. Model selection remains in <code>active_model</code>; runtime paths remain in <code>models</code>. The helper preserves <code>dev_root</code>, model approvals, Claude settings, credentials and native environments. A repeated identical application is harmless; the default invocation prints a plan only.</p>
+<p>The direct request uses temperature 0.2, top-p 1 and top-k 20. Native model-specific settings such as Qwen's presence penalty are preserved and recorded. This is a comparison of complete model/server configurations, not a controlled kernel benchmark that eliminates every backend difference.</p>
+<p>Print the prepared application plan and verify the browser installation:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash direct plan
+bash bin/kowalski.bash direct doctor
+</code></pre>
+<p>Run these separately. <code>doctor</code> opens a blank test page and checks the verifier; it loads no model and runs no candidate code. Proceed only after <code>passed: true</code>.</p>
+<h2>4. Bonsai: use normal startup</h2>
+<p>With no other model server running, select the existing profile:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash model use bonsai-ternary
+</code></pre>
+<p>Your existing hash-bound approval is preserved. If it is genuinely absent, review the checkpoint loader and use the existing <code>--accept-checkpoint-code</code> selection procedure—do not synthesize an approval flag in the configuration.</p>
+<p>In <strong>Terminal A</strong>:</p>
+<pre><code class="language-bash">bash bin/launch_kowalski.bash
+</code></pre>
+<p>Wait for <strong>READY</strong> and <strong>Text gate PASS (direct; no tools)</strong>. The shared dashboard now shows the direct mode, the selected backend, native request counts and current milestone. Its session revision is <code>2.8-direct-pacman</code>.</p>
+<p>Do not start <code>launch_claude.bash</code>. Direct mode intentionally has no Claude process or file-tool requests.</p>
+<p>In <strong>Terminal B</strong>, begin with the static milestone only:</p>
+<pre><code class="language-bash">cd &quot;$HOME/LocalAI/kowalski-unified&quot; &amp;&amp;
+bash bin/launch_direct.bash --allow-browser-execution --through 1
+</code></pre>
+<p><code>--allow-browser-execution</code> is an explicit acknowledgment that the fixed verifier will execute the candidate JavaScript. It does not allow the model to choose a shell command, path or tool.</p>
+<p>After inspecting that result and screenshot, run the full five-milestone experiment:</p>
+<pre><code class="language-bash">bash bin/launch_direct.bash --allow-browser-execution
+</code></pre>
+<p>Each command starts a <strong>new, isolated experiment directory</strong>. The full run begins at milestone 1; it does not inherit a favorable snippet from a previous model or manually edited workspace. A partial one-stage run is never marked as a completed application.</p>
+<p>Kowalski stays in Terminal A after the direct runner finishes. Do not launch concurrent runners or another model.</p>
+<h2>5. Compare Qwen3.8 IQ2_S under the same task contract</h2>
+<p>After the direct runner has finished, stop Terminal A with Ctrl+C and wait for model exit. Then select the other existing finalist:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash model use qwen38-iq2s
+bash bin/launch_kowalski.bash
+</code></pre>
+<p>In Terminal B, after the new session is READY:</p>
+<pre><code class="language-bash">cd &quot;$HOME/LocalAI/kowalski-unified&quot; &amp;&amp;
+bash bin/launch_direct.bash --allow-browser-execution
+</code></pre>
+<p>This reuses your existing <code>Qwen3.8-27B-UD-IQ2_S.gguf</code> and llama.cpp/Metal runtime. It does not download another quantization, run a draft model or stream MoE experts. The <a href="https://huggingface.co/unsloth/Qwen3.8-27B-GGUF">published checkpoint</a> identifies the model family; your saved snapshot and runtime provenance identify the actual tested files.</p>
+<p>Both runs must use the same task hash, configured context/output/attempt limits and physical machine before treating the results as a paired comparison. Models are loaded separately, not concurrently.</p>
+<h2>6. Read the outputs and comparison</h2>
+<p>Each run writes under the configured session state directory:</p>
+<pre><code class="language-text">.local/kowalski/direct-results/&lt;timestamp&gt;-&lt;model&gt;-direct/
+  PLAN.md
+  provenance.json
+  memory-samples.jsonl
+  result.json
+  verifier-preflight/
+  01-scene-attempt-1/
+    request.json
+    response.json
+    gateway-evidence.json
+    raw-region.txt
+    candidate.html
+    verification.json
+    render.png
+  mvp-01-scene/index.html
+  ...
+  mvp-05-controls/index.html
+</code></pre>
+<p>An unsuccessful candidate stays in its attempt folder. Only accepted milestones appear in <code>mvp-*</code> folders. A later failure never overwrites the previous accepted HTML. The terminal prints the last accepted path; open that path manually in a browser for visual/playability review. Model output is not copied into your old <code>workspace/index.html</code> automatically.</p>
+<p>Some filenames are absent when failure happens earlier—for example, no <code>candidate.html</code> is promoted from a truncated response, and no <code>verification.json</code> exists before a candidate reaches verification. The error and available response remain recorded.</p>
+<p>Per-request wall time includes the gateway/tokenizer/native call but not the later browser check. Whole-run wall time includes verifier preflight, generation, verification and repairs; it excludes the model loading that occurred before readiness. These are warm-session application measurements, not cold-load or pure decode benchmarks.</p>
+<p>Get a machine-readable comparison:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash direct compare
+</code></pre>
+<p>The comparison shows actual host RAM, context/output settings, passed/requested milestones, full-application automatic checks, wall time, available RSS/swap observations and each result path. It deliberately returns <strong>no automatic winner</strong> from incomplete or mismatched experiments. Rank complete, reviewed application behavior first; then compare attempts, latency and available memory evidence. Absence of a native decode counter remains missing, not a calculated fake rate.</p>
+<h2>What a 16 GiB claim requires</h2>
+<p>The runner reads physical RAM from the operating system, not <code>hardware.ram_gb</code> in a template. It does not turn a 64 GiB host into a 16 GiB host. Larger-host runs are marked <strong>development host only; NOT a 16-GiB validation</strong> even if the program passes all five stages.</p>
+<p>While running, the memory sampler records system available memory, swap growth and the owned native process's PID/create-time-matched RSS every half second. The default soft stop thresholds are native RSS above 12 GiB, system availability below 2 GiB, or more than 0.25 GiB of additional swap. Crossing a threshold stops scheduling further work after the current operation returns. This is <strong>not</strong> a hard allocation cap or a guarantee of protection against OOM. RSS excludes or overlaps memory in ways that prevent equating it to total GPU/unified memory.</p>
+<p>For an actual 16 GiB result, run the same experiment on the physical target and keep Activity Monitor open. Stop the owning server immediately if the system becomes unresponsive, memory pressure stays high or swap grows. The supplied source guide also keeps runtime memory and whole-system pressure separate; these principles are retained, not replaced with a fabricated VRAM calculation.</p>
+<p><code>measured_16gb_success</code> can become true only for an observed 16-GiB Mac with all five automatic milestones passed and no observed stop condition. Its scope remains limited: sample-based observations and automated checks, not a formal memory guarantee or human gameplay certification. <code>manual_gameplay_review</code> remains pending until you actually review the output.</p>
+<h2>Returning to Claude later</h2>
+<p>Stop the direct client and the managed session. Disable direct mode in the same common configuration:</p>
+<pre><code class="language-bash">bash bin/kowalski.bash direct configure --disable --apply
+</code></pre>
+<p>This does not restore the earlier 8K/2K context settings automatically. Any deliberate context change remains a separate, backed-up common-configuration edit with the existing helper. Restart normally afterward; Claude still requires its genuine tool round trip. No tool gate is fabricated by a successful direct code generation.</p>
+<h2>Validation boundary</h2>
+<p>Read <code>DIRECT-VALIDATION.md</code> for executed tests. The two end-to-end direct fixtures use the actual manager, gateway, dashboard and browser verifier but <strong>synthetic native model responses and synthetic token counts</strong>. Their generated snippets are test fixtures, not local-model results. No live Bonsai/Qwen inference or 16-GiB hardware experiment ran while preparing this patch.</p>
+</main></html>

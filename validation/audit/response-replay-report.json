@@ -1,0 +1,187 @@
+{
+  "source_fixture_sha256": "ce40bd6a2d02c61cbe07ffe740cdcfbe3157dfc271e8377d720e12df3649b968",
+  "profiles": [
+    {
+      "profile": "bonsai-ternary",
+      "historical_records": 12,
+      "checks": [
+        {
+          "source": "logs/ternary-smoke.jsonl",
+          "line": 1,
+          "response_id": "chatcmpl-5f6306af-486a-43a9-99c5-6e45f0607fd2",
+          "usage_preserved": true,
+          "timings_preserved": true
+        },
+        {
+          "source": "logs/ternary-smoke.jsonl",
+          "line": 2,
+          "response_id": "chatcmpl-a977a4d5-845c-401f-8ca0-3ebdba646336",
+          "usage_preserved": true,
+          "timings_preserved": true
+        },
+        {
+          "source": "logs/ternary-smoke.jsonl",
+          "line": 3,
+          "response_id": "chatcmpl-79e0999c-044e-4bc2-a769-53f907ddba2d",
+          "usage_preserved": true,
+          "timings_preserved": true
+        },
+        {
+          "source": "logs/ternary-smoke.jsonl",
+          "line": 4,
+          "response_id": "chatcmpl-e9392579-1d88-4f15-aab1-e7c87f78d1f5",
+          "usage_preserved": true,
+          "timings_preserved": true
+        },
+        {
+          "source": "logs/ternary-smoke.jsonl",
+          "line": 5,
+          "response_id": "chatcmpl-04eed73f-8cf4-4fe5-a515-99c4d6e0ca11",
+          "usage_preserved": true,
+          "timings_preserved": true
+        },
+        {
+          "source": "logs/ternary-smoke.jsonl",
+          "line": 6,
+          "response_id": "chatcmpl-19652552-4aed-4228-8185-8c4e52c621d5",
+          "usage_preserved": true,
+          "timings_preserved": true
+        },
+        {
+          "source": "logs/ternary-smoke.jsonl",
+          "line": 7,
+          "response_id": "chatcmpl-782a54d9-06a0-4963-8339-76d38b0581bc",
+          "usage_preserved": true,
+          "timings_preserved": true
+        },
+        {
+          "source": "logs/ternary-smoke.jsonl",
+          "line": 8,
+          "response_id": "chatcmpl-1ce23745-85d5-46b3-8b6a-210c6f0ca648",
+          "usage_preserved": true,
+          "timings_preserved": true
+        },
+        {
+          "source": "logs/ternary-smoke.jsonl",
+          "line": 9,
+          "response_id": "chatcmpl-91d9228a-60cb-420a-a528-fe241bb33c65",
+          "usage_preserved": true,
+          "timings_preserved": true
+        },
+        {
+          "source": "logs/ternary-smoke.jsonl",
+          "line": 10,
+          "response_id": "chatcmpl-2ee1339e-ed3a-4c49-aa56-9c83e8d44fd8",
+          "usage_preserved": true,
+          "timings_preserved": true
+        },
+        {
+          "source": "logs/ternary-smoke.jsonl",
+          "line": 11,
+          "response_id": "chatcmpl-0b4e8410-ddd9-440d-937f-db10ef8cd7f4",
+          "usage_preserved": true,
+          "timings_preserved": true
+        },
+        {
+          "source": "logs/ternary-smoke.jsonl",
+          "line": 12,
+          "response_id": "chatcmpl-fced56d9-4d18-427b-a4a5-e63a40f3d579",
+          "usage_preserved": true,
+          "timings_preserved": true
+        }
+      ],
+      "live_controller_verification": {
+        "passed": true,
+        "checks": {
+          "configuration_matches": true,
+          "manager_identity": true,
+          "backend_identity": true,
+          "shared_session": true,
+          "shared_configuration": true,
+          "selected_model": true,
+          "shared_limits": true,
+          "generation_ready": true,
+          "native_catalogue_contains_expected_id": true,
+          "last_observed_native_model_matches": true,
+          "telemetry_request_seen": true
+        },
+        "errors": [],
+        "scope": "Read-only controller/gateway/native-catalogue consistency plus previous live tool gate; no new inference or model-quality test."
+      },
+      "fake_model": true,
+      "token_counter_stubbed": true,
+      "preflight_stubbed": true,
+      "new_inference": false
+    },
+    {
+      "profile": "qwen38-iq2s",
+      "historical_records": 6,
+      "checks": [
+        {
+          "source": "logs/qwen38-iq2s-smoke.jsonl",
+          "line": 1,
+          "response_id": "chatcmpl-EYrvuTfxMaqdWiNEaxA8tfRMSRkZbTBL",
+          "usage_preserved": true,
+          "timings_preserved": true
+        },
+        {
+          "source": "logs/qwen38-iq2s-smoke.jsonl",
+          "line": 2,
+          "response_id": "chatcmpl-CtvmExtWMeG3GUIU5mxJngf8zwxu51Tx",
+          "usage_preserved": true,
+          "timings_preserved": true
+        },
+        {
+          "source": "logs/qwen38-iq2s-smoke.jsonl",
+          "line": 3,
+          "response_id": "chatcmpl-5nlL8m6DzfOPaSDqImOlZQo0SFnX1IVx",
+          "usage_preserved": true,
+          "timings_preserved": true
+        },
+        {
+          "source": "logs/qwen38-iq2s-smoke.jsonl",
+          "line": 4,
+          "response_id": "chatcmpl-CFJEhBrjer25gwOKPdoIyz2OiiievYJL",
+          "usage_preserved": true,
+          "timings_preserved": true
+        },
+        {
+          "source": "logs/qwen38-iq2s-smoke.jsonl",
+          "line": 5,
+          "response_id": "chatcmpl-4fGsMG79r7EPFqCxMQEIFWC6yCFuggdm",
+          "usage_preserved": true,
+          "timings_preserved": true
+        },
+        {
+          "source": "logs/qwen38-iq2s-smoke.jsonl",
+          "line": 6,
+          "response_id": "chatcmpl-YmyIJDOvSudOS6gE2ULUUXOPJgUwOWtw",
+          "usage_preserved": true,
+          "timings_preserved": true
+        }
+      ],
+      "live_controller_verification": {
+        "passed": true,
+        "checks": {
+          "configuration_matches": true,
+          "manager_identity": true,
+          "backend_identity": true,
+          "shared_session": true,
+          "shared_configuration": true,
+          "selected_model": true,
+          "shared_limits": true,
+          "generation_ready": true,
+          "native_catalogue_contains_expected_id": true,
+          "last_observed_native_model_matches": true,
+          "telemetry_request_seen": true
+        },
+        "errors": [],
+        "scope": "Read-only controller/gateway/native-catalogue consistency plus previous live tool gate; no new inference or model-quality test."
+      },
+      "fake_model": true,
+      "token_counter_stubbed": true,
+      "preflight_stubbed": true,
+      "new_inference": false
+    }
+  ]
+}

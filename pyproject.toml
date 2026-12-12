@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "llmstack"
+version = "0.2.0"
+description = "Local LLM workspace orchestration tools"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["rich>=13,<15", "psutil>=5.9,<8"]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+legacy = ["watchdog>=4"]
+
+[project.scripts]
+llmstack = "llmstack.cli:main"
+
+[tool.setuptools]
+include-package-data = false
+
+[tool.setuptools.packages.find]
+include = ["llmstack*"]

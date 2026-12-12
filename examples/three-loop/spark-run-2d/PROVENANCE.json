@@ -1,0 +1,14 @@
+{
+  "repository": "https://github.com/popoloni/loopeng4aiagents",
+  "commit": "cd4baee43c8ce6149dad16d0c0aab8b2bd151f60",
+  "path": "3-loop/examples/example_spark_run",
+  "license": "Apache-2.0",
+  "scope": "Classic 2D milestones M1-M6 only",
+  "adaptations": [
+    "Preserved the classic normative rules and original 80 acceptance criteria; only the title and out-of-scope controls in section 9.3 were adapted.",
+    "Excluded all later mode/view milestones, their controls and their map data.",
+    "Added separate 2D browser/pixel criteria under M6; automated checks are distinct from pending human visual review.",
+    "Documentation-only seed; no completed game implementation copied.",
+    "Kowalski managed-local execution, file tools only, and externally owned browser verification."
+  ]
+}

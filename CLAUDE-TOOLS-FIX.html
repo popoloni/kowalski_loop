@@ -1,0 +1,139 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kowalski 2.5 — Claude file-tool availability</title><style>body{max-width:1000px;margin:32px auto;padding:0 24px;font:17px/1.7 system-ui;color:#203442}h1,h2{line-height:1.25}h2{margin-top:2em;border-top:1px solid #d2dfe4;padding-top:20px}a{color:#116978}pre{background:#f2f6f8;overflow:auto;padding:20px;border-left:4px solid #116978;font-size:13px}code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}pre code{white-space:pre}p code,li code{overflow-wrap:anywhere}li{margin:.4em 0}@media(max-width:600px){body{font-size:15px;padding:0 16px}h1{font-size:27px}pre{font-size:12px}}</style><main><h1>Kowalski 2.5 — expose the configured Claude file tools</h1>
+<h2>The diagnosed mismatch</h2>
+<p>The user's new 2.4 diagnostic records <code>selected_tool_names=[&quot;Write&quot;]</code> and
+<code>advertised_tool_names=[&quot;Edit&quot;,&quot;Read&quot;]</code>. The backend returned a completed tool
+response; the gateway correctly rejected it, forwarded no call, and blocked
+further inference until deliberate recovery. The matching 1,311 input-token
+counts and 8,192-token context do not indicate a context or memory failure.
+The later blocked 422 response is a consequence, not the original error.</p>
+<p>The delivered Claude launcher used both <code>--bare</code> and
+<code>--tools Read,Edit,Write,Glob</code>. Anthropic documents bare/simple mode as retaining
+Bash, Read and Edit. <code>--tools</code> restricts the available set; it does not create
+missing tool implementations. That explains why a file-tool-only bare launch
+can advertise only Read and Edit, matching the supplied request. We should not
+have instructed the model to call Write before checking the actual CLI inventory.</p>
+<p>The current configuration on the user's disk has not been uploaded. The supplied
+default includes all four file tools; the new diagnostic prints the actual
+configured list as well as the installed CLI's advertisement. A deliberately
+smaller configured list is never silently expanded.</p>
+<h2>Correction, not a new model environment</h2>
+<p>The launcher now uses <strong><code>--safe-mode --restricted</code></strong> with the same explicit
+<code>claude.tools</code> list from <strong><code>llmstack_config.json</code></strong>. Safe mode disables customizations
+while retaining the ordinary built-in tool inventory. The wrapper removes any
+inherited <code>CLAUDE_CODE_SIMPLE</code> variable so an old shell setting cannot re-enable
+bare behavior. The compact system prompt, empty MCP configuration, local gateway,
+model selection, tool validation, native server and context limits are unchanged.</p>
+<p>Interactive permission mode remains <code>default</code>; headless evaluation retains its
+explicitly acknowledged <code>acceptEdits</code> policy. Neither mode enables Bash, Web tools,
+agents or MCP tools through the supplied tool list. <code>--restricted</code> retains the
+working-directory boundary and disallows permission bypass. Managed organizational
+policy can still apply. Safe mode is not an OS sandbox and is not identical to bare
+mode's authentication/background behavior; credentials still use the explicit
+local token, isolated Claude configuration and existing traffic controls. This
+patch is not a complete telemetry audit.</p>
+<p>The same launcher is used by interactive Claude and the coding evaluator. No
+extra configuration file or hand-edited global Claude setting is introduced.</p>
+<h2>1. Stop and apply</h2>
+<p>Exit Claude, then stop Kowalski in Terminal A with Ctrl+C. Wait for shutdown.
+Keep PLAN.md, any index.html and the current logs. Extract the update ZIP into
+Downloads, producing <code>~/Downloads/Kowalski_Claude_Tools_Fix_2_5/</code>.</p>
+<pre><code class="language-bash">&quot;$HOME/LocalAI/kowalski-unified/env/bin/python&quot; &quot;$HOME/Downloads/Kowalski_Claude_Tools_Fix_2_5/apply_update.py&quot; &quot;$HOME/LocalAI/kowalski-unified&quot;
+</code></pre>
+<p>The updater requires the delivered 2.4 source files, validates hashes, backs up
+replacements and refuses unrecognized local edits. Its lifecycle lock refuses an
+update during a running session. It never modifies <code>llmstack_config.json</code>, model
+weights, virtual environments, gateway keys, source workspaces or benchmark data.
+It does not install Claude Code or update its version. Version 2.1.293 already
+reported by the user meets the retained minimum of 2.1.248.</p>
+<h2>2. Capture the installed Claude CLI's real tool advertisement</h2>
+<p>Before starting the model, from the repository:</p>
+<pre><code class="language-bash">cd &quot;$HOME/LocalAI/kowalski-unified&quot; &amp;&amp;
+env/bin/python -m llmstack.tools.check_claude_tools --compare-bare
+</code></pre>
+<p>This runs the <strong>installed Claude executable</strong>, first with the original bare mode,
+then the corrected safe mode. Both retain <code>--restricted</code> and the configured tools.
+It uses an empty temporary workspace, a separate temporary Claude state directory
+and an authenticated, temporary loopback responder. The responder returns one fixed
+text answer, never a <code>tool_use</code> block, and never forwards to a model server.
+No prompt asks Claude to inspect or modify a file. The temporary workspace is
+checked for changes. Claude is still third-party executable code and managed policy
+can apply; this is not an audit of all network activity by the CLI.</p>
+<p>The saved report contains only tool names and input-schema hashes, executable
+version, process outcome and diagnostic metadata—not tool arguments or source files.
+Synthetic token counters in the fixed response are not saved as performance results.
+The real controller's session, gateway key and readiness are untouched.</p>
+<p>The <strong>corrected</strong> <code>after_safe.passed</code> must be true. For the supplied four-tool
+configuration, its <code>advertised_tools</code> must contain Read, Edit, Write and Glob.
+An additional EndConversation control tool is allowed in this <em>availability check</em>
+because Claude documents it as a built-in conversation-ending control. No gateway
+validation exception is added by this diagnostic.</p>
+<p>The old <code>before_bare</code> case is expected to show the smaller set; its failure to
+include Write is the before-change reproduction, not a new failure of the patch.
+The overall result depends on the corrected case only. This comparison checks
+headless tool advertisement with the installed CLI, not tool execution or a live
+interactive conversation. The actual session's request remains authoritative.</p>
+<p><strong>Stop if <code>after_safe.passed</code> is false.</strong> Do not inject a Write schema in the gateway,
+rename a Write call to Edit, remove <code>--restricted</code>, use <code>--tools default</code>, or grant
+permission bypass. Inspect <code>configured_tools</code>, <code>missing_tools</code>, <code>unexpected_tools</code>
+and <code>capture_errors</code>. If the common configuration intentionally contains only
+Read/Edit, that limited policy remains intact; a Write workflow requires an
+explicitly reviewed change to <code>claude.tools</code> in the same common file, while stopped.</p>
+<p>Reports are saved under the configured log directory with new timestamped names.
+No previous report is overwritten. <code>--out</code> selects another new report filename.
+<code>--timeout</code> bounds each CLI invocation (default 60 seconds). A timeout is a failed
+check, not a reason to start a second inference service.</p>
+<h2>3. Start the same configured model normally</h2>
+<p>In Terminal A:</p>
+<pre><code class="language-bash">cd &quot;$HOME/LocalAI/kowalski-unified&quot; &amp;&amp;
+bash bin/launch_kowalski.bash
+</code></pre>
+<p>Wait for READY and the real startup tool-round-trip gate. The controller record
+identifies <code>2.5-toolset</code>. Then, in Terminal B:</p>
+<pre><code class="language-bash">cd &quot;$HOME/LocalAI/kowalski-unified&quot; &amp;&amp;
+bash bin/launch_claude.bash
+</code></pre>
+<p>The launcher prints <code>Claude launcher 2.5-toolset</code> and the requested file tools.
+Start a fresh conversation, not the previously blocked request. Read PLAN.md,
+then ask only for the first milestone. For example:</p>
+<pre><code class="language-text">Read PLAN.md. Implement only its first Static Grid milestone in index.html,
+with inline HTML, CSS and JavaScript and no external assets or libraries.
+Use the actual file tools advertised in this session. If index.html already
+exists, inspect it before changing it. Leave PLAN.md unchanged.
+Keep this milestone small and stop after saving it. State that browser
+behavior has not been tested by you.
+</code></pre>
+<p>Approve only the file changes you intend. Open the result in your browser; no
+successful game implementation or browser test is asserted by this patch.</p>
+<p>If a future call is rejected, use the existing <code>show_tool_failure</code> diagnostic.
+The distinction now matters: <strong>Write absent from the advertisement</strong> is a client
+capability/configuration problem; <strong>Write present but malformed/wrong arguments</strong>
+is a different model/protocol issue. Both remain subject to the gateway's checks.</p>
+<h2>Verification performed for this delivery</h2>
+<p><strong>332 model-free controller tests passed:</strong> 233 core/token/tool/CLI tests, 73
+backend-audit tests and 26 unified lifecycle tests, in disjoint completed runs.
+The total includes 33 new toolset/capture tests. They use explicit synthetic CLI
+executables and actual local HTTP subprocesses; they are not a real Claude run.
+They check safe-mode selection for both backends, preserved restricted scope and
+permissions, configured subsets, removal of inherited bare mode, malformed/missing
+schemas, extra shell tools, denied local HTTP access, no tool-use responses, and
+capture before/after with a synthetic executable.</p>
+<p>Eight updater tests verify preservation, idempotence, locks, symlink/traversal
+refusal, corrupt payload refusal and rollback. A separate installation check
+applies the package to a reconstructed 2.4 tree with custom 8K/2K settings, saved
+loader approval and an existing PLAN.md; those artifacts remain unchanged.</p>
+<p><strong>No real Claude CLI, model inference, Metal execution or browser test was run in
+this container.</strong> A real CLI was not installed here, and network access to its
+package registry was unavailable. The supplied capability capture is the local
+verification on the user's installed Claude 2.1.293; no pre-filled Mac result is
+included. The old model-only readiness probe never verified Claude's actual Write
+availability, which is why this client-side gap survived the earlier tests.</p>
+<h2>Primary references checked on 7 October 2026</h2>
+<ul>
+<li><a href="https://code.claude.com/docs/en/headless#start-faster-with-bare-mode">Claude Code headless/bare mode</a>: the limited bare tool inventory.</li>
+<li><a href="https://code.claude.com/docs/en/cli-reference">CLI reference</a>: safe mode, restricted mode, explicit tools and permission modes.</li>
+<li><a href="https://code.claude.com/docs/en/env-vars">Environment variables</a>: CLAUDE_CODE_SIMPLE is equivalent to bare mode.</li>
+<li><a href="https://code.claude.com/docs/en/tools-reference">Tools reference</a>: Write behavior and EndConversation's availability rules.</li>
+</ul>
+<p>The concrete failure facts are from the user's posted 2.4 session diagnostic.
+No tool name was reconstructed from the older native progress log.</p>
+</main></html>
