@@ -4,7 +4,8 @@
   "path": "3-loop/threeloop",
   "license": "Apache-2.0",
   "local_extensions": {
-    "prompts.py": "Limits BUILD and REPAIR to the current milestone and preservation of earlier accepted behaviour, follows focused project reading guidance, and uses supplied verifier evidence without requiring unavailable shell tools.",
-    "verify.py": "Creates the report directory before execution and expands {artifacts} to its absolute path in verifier commands and environment values, allowing evidence to survive deletion of the disposable workspace."
+    "prompts.py": "Limits BUILD and REPAIR to the current milestone and preservation of earlier accepted behaviour, follows focused project reading guidance, and uses supplied verifier evidence without requiring unavailable shell tools. 2.12+ additions (all optional and off by default): embedded specification and workspace map (embed_spec, workspace_map); 2.13 adds attempt_digest, the symbol index in workspace_map, controller-written MEMORY origin headers (memory_kind) and the memory seed origin texts. 2.14 adds the controller-written technical-debt block (debt_lines, debt_text); 2.15 adds work-item selection with skip counts (select_work_item, item_skips) and workspace_source.",
+    "verify.py": "Creates the report directory before execution and expands {artifacts} to its absolute path in verifier commands and environment values, allowing evidence to survive deletion of the disposable workspace.",
+    "config.py": "Optional keys that are absent by default so existing configuration digests do not change (OPTIONAL_KEYS): agent.embed_spec, agent.workspace_map, agent.attempt_digest, agent.symbol_index, progress.noop_limit, memory.seed_store/seed_gate/seed_version/recheck_seed/learn_from_failures; validation of progress.repeat_limit, strategy_switches and noop_limit; 2.14 adds progress.debt_ids (a list of at most DEBT_MAX_IDS unique criterion ids); 2.15 adds agent.rotate_work_items, agent.embed_workspace, agent.embed_workspace_max_chars and memory.tool_aware_lessons."
   }
 }

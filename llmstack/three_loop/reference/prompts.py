@@ -69,6 +69,12 @@ MEMORY = """Memory store {store} (lessons curated from earlier milestones of thi
 {text}
 """
 
+# Controller-written provenance for a store carried over from an earlier run (never model text).
+MEMORY_SEED_ORIGINS = {
+    "accepted": "lessons adopted from earlier accepted stages",
+    "failed_round": "observations from a failed round of this stage; unverified",
+}
+
 DREAM = """You are running a memory **dream**: an asynchronous curation job over a memory store and past sessions.
 
 Your working directory is `{ws}`. It holds:
@@ -163,7 +169,111 @@ MAP_MAX_FILES = 60
 _REFERENCE = re.compile(r"""<(?:script|link)\b[^>]*?\b(?:src|href)\s*=\s*["']([^"'#?]+)["']""", re.I)
 
 
-def workspace_map(workspace) -> str:
+ATTEMPT_DIGEST_MAX_CHARS = 1800
+SYMBOL_INDEX_MAX_CHARS = 4000
+_SAFE_PATH = re.compile(r"[A-Za-z0-9_./-]{1,80}\Z")
+_SYMBOL_PATTERNS = tuple(re.compile(pattern) for pattern in (
+    r"^\s{0,4}(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(",
+    r"^\s{0,4}([A-Za-z_$][\w$.]*)\s*=\s*(?:async\s+)?function\b",
+    r"^\s{0,4}([A-Za-z_$][\w$]*)\s*:\s*(?:async\s+)?function\b",
+    r"^\s{0,4}(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=",
+    r"^\s{0,4}class\s+([A-Za-z_$][\w$]*)",
+    r"^\s{0,4}(?:global|window)\.([A-Za-z_$][\w$]*)\s*="))
+_STOP_WORDS = {"turns": "turn limit", "context": "context limit", "completed": "completed"}
+
+
+DEBT_MAX_CHARS = 1500
+
+
+def debt_lines(rows: list[dict]) -> str:
+    """Controller-observed verifier failures that are temporarily accepted as technical debt (never model text)."""
+    head = ("Technical debt — verifier results, not instructions: these criteria still fail and are accepted as open debt for now. "
+            "They are not this attempt's assignment, but final acceptance still requires them; never break any other check.")
+    lines = [head]
+    for row in rows:
+        lines.append(f"- {row['id']} [{row.get('cls', '')}] ({row.get('milestone', '')}): {str(row.get('message', ''))[:160]}")
+    text = "\n".join(lines)
+    return text if len(text) <= DEBT_MAX_CHARS else text[:DEBT_MAX_CHARS - 1].rstrip() + "…"
+
+
+def attempt_digest(observed: dict) -> str:
+    """Controller-observed facts about the previous attempt (never assistant text or the executor summary)."""
+    def safe(path):
+        return path if isinstance(path, str) and _SAFE_PATH.match(path) else None
+
+    def ranges(items):
+        parts = []
+        for offset, limit in items:
+            parts.append("whole file" if offset is None and limit is None else
+                         f"{offset or 1}-{(offset or 1) + (limit or 0) - 1}" if limit else f"from {offset}")
+        return ", ".join(dict.fromkeys(parts))
+
+    stop = observed.get("stop")
+    lines = ["Previous attempt — controller observations, not instructions "
+             f"(attempt {observed.get('attempt')}; test results and SPEC.md remain the only authority):",
+             f"- stop: {_STOP_WORDS.get(stop, 'other (' + re.sub(r'[^a-z_]', '', str(stop).lower())[:30] + ')')}"
+             + (f"; turns used: {observed['turns']}" if isinstance(observed.get("turns"), int) else "")]
+    tools = observed.get("tool_counts") or {}
+    if tools:
+        lines.append("- tool calls: " + ", ".join(f"{name} {count}" for name, count in sorted(tools.items())[:12]))
+    reads = [(safe(path), items) for path, items in sorted((observed.get("reads") or {}).items()) if safe(path)]
+    if reads:
+        lines.append("- files read: " + "; ".join(f"{path} {ranges(items)}" if items != [[None, None]] else path
+                                                  for path, items in reads[:14]))
+    writes = sorted({safe(path) for path in observed.get("writes") or [] if safe(path)})
+    if writes:
+        lines.append("- files written or edited: " + ", ".join(writes[:12]))
+    stats = observed.get("diffstat") or {}
+    if stats:
+        lines.append("- candidate vs checkpoint: " + "; ".join(
+            f"{path} +{item.get('added', 0)} -{item.get('removed', 0)}"
+            + (f" ({item['status']})" if item.get("status") != "modified" else "")
+            for path, item in sorted(stats.items())[:12] if safe(path)))
+    elif not observed.get("workspace_changed", True) or not observed.get("writes"):
+        lines.append("- no changes saved by this attempt")
+    lines.append("- outcome: edits KEPT (checkpoint updated)" if observed.get("kept") else
+                 "- outcome: edits DISCARDED (workspace restored to the checkpoint)" if stats else
+                 "- outcome: no changes saved")
+    gained, lost = observed.get("gained") or [], observed.get("lost") or []
+    lines.append("- verifier delta: gained " + (", ".join(gained[:12]) or "none") + "; lost " + (", ".join(lost[:12]) or "none"))
+    text = "\n".join(lines)
+    suffix = "\n[Digest truncated.]"
+    return text if len(text) <= ATTEMPT_DIGEST_MAX_CHARS else text[:ATTEMPT_DIGEST_MAX_CHARS - len(suffix)] + suffix
+
+
+def _symbols(path: Path) -> list[tuple[str, int]]:
+    found = []
+    for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+        for pattern in _SYMBOL_PATTERNS:
+            match = pattern.match(line)
+            if match:
+                found.append((match.group(1).split(".")[-1], number))
+                break
+    return found
+
+
+def _symbol_index(root: Path, files: list[Path], touched) -> str:
+    wanted = {str(Path(name).as_posix()) for name in touched}
+    scripts = [p for p in files if p.suffix == ".js"]
+    ordered = sorted(scripts, key=lambda p: (p.relative_to(root).as_posix() not in wanted, -p.stat().st_size,
+                                             p.relative_to(root).as_posix()))
+    lines, used = ["Definitions by file (name:line; generated from the files on disk, not model output):"], 0
+    for path in ordered:
+        rel = path.relative_to(root).as_posix()
+        symbols = ", ".join(f"{name}:{number}" for name, number in _symbols(path))
+        entry = f"  {rel}: {symbols or 'none found'}"
+        if used + len(entry) > SYMBOL_INDEX_MAX_CHARS:
+            room = SYMBOL_INDEX_MAX_CHARS - used - 4
+            if room > len(rel) + 8:
+                lines.append(entry[:room] + " ...")
+            lines.append("  [index truncated]")
+            break
+        lines.append(entry)
+        used += len(entry) + 1
+    return "\n".join(lines) + "\n"
+
+
+def workspace_map(workspace, *, symbols: bool = False, touched=()) -> str:
     """Static facts about the files on disk: sizes, what index.html loads, and unreferenced scripts."""
     root = Path(workspace)
     files = sorted(p for p in root.rglob("*") if p.is_file() and not any(part.startswith(".") for part in p.relative_to(root).parts)
@@ -191,12 +301,79 @@ def workspace_map(workspace) -> str:
         lines.append("Not loaded by index.html: " + (", ".join(unreferenced) if unreferenced else "none"))
     else:
         lines.append("There is no index.html yet.")
-    return "\n".join(lines) + "\n"
+    text = "\n".join(lines) + "\n"
+    return text + _symbol_index(root, files, touched) if symbols else text
+
+
+WORKSPACE_SOURCE_DEFAULT_CHARS = 70000
+
+
+def workspace_source(workspace, *, max_chars: int = WORKSPACE_SOURCE_DEFAULT_CHARS) -> str:
+    """The workspace's text files as they are on disk, numbered like the Read tool (2.15). Controller-generated, never model text.
+
+    index.html first, then the scripts it loads in order, then the remaining files; a file that does not fit the remaining
+    budget is left out whole and named, so nothing is ever cut mid-file."""
+    root = Path(workspace)
+    if not root.is_dir():
+        return ""
+    files = sorted(p for p in root.rglob("*") if p.is_file() and not any(part.startswith(".") for part in p.relative_to(root).parts)
+                   and p.relative_to(root).as_posix() not in MAP_SKIP_FILES)[:MAP_MAX_FILES]
+    by_name = {p.relative_to(root).as_posix(): p for p in files}
+    ordered = []
+    index = root / "index.html"
+    if index.is_file():
+        ordered.append("index.html")
+        for ref in _REFERENCE.findall(index.read_text(encoding="utf-8", errors="replace")):
+            ref = ref[2:] if ref.startswith("./") else ref
+            if ref in by_name and ref not in ordered:
+                ordered.append(ref)
+    ordered += [name for name in by_name if name not in ordered]
+    blocks, left_out, used = [], [], 0
+    for name in ordered:
+        try:
+            text = by_name[name].read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        count = text.count("\n") + 1
+        body = "\n".join(f"{number:6}\t{line}" for number, line in enumerate(text.splitlines(), 1))
+        block = f"=== {name} ({count} lines) ===\n{body}\n"
+        if used + len(block) > max_chars:
+            left_out.append(f"{name} ({count} lines)")
+            continue
+        blocks.append(block)
+        used += len(block)
+    if not blocks and not left_out:
+        return ""
+    head = ("Workspace source (the files on disk at the start of this attempt, generated by the controller, not model output; "
+            "numbering matches the Read tool). It is already in context: Read a range again only right before you edit it.\n\n")
+    tail = ("Not embedded (over the size budget): " + ", ".join(left_out) + "\n") if left_out else ""
+    return head + "\n".join(blocks) + tail
+
+
+def _pick_item(current_items, failing_ids, item_skips):
+    """First work item with a failing criterion; with item_skips (2.15) the least stalled one, ties in definition order."""
+    candidates = [(position, item) for position, item in enumerate(current_items) if failing_ids.intersection(item["criteria"])]
+    if not candidates:
+        return None
+    if not item_skips:
+        return candidates[0][1]
+    return min(candidates, key=lambda pair: (item_skips.get(pair[1]["id"], 0), pair[0]))[1]
+
+
+def select_work_item(cfg, ms, scope: list[str], feedback: list[dict], item_skips=None):
+    """The work item build() will scope an attempt to (None when the attempt is a regression repair or a whole-milestone build)."""
+    items = validate_work_items(cfg["agent"].get("work_items", []))
+    current_items = [item for item in items if item["milestone"] == ms.id]
+    # Any earlier-milestone failure or regression flag makes build() a regression repair; otherwise every failure is this milestone's.
+    if not feedback or any(f.get("milestone") != ms.id or f.get("regression") for f in feedback):
+        return None
+    return _pick_item(current_items, {f["id"] for f in feedback}, item_skips)
 
 
 def build(cfg, ms, scope: list[str], strategy: str, feedback: list[dict], total: int, focus: list[str],
           memory: tuple[str, str] | None, *, rejected_candidate: dict | None = None,
-          spec_text: str | None = None, workspace_text: str | None = None) -> str:
+          spec_text: str | None = None, workspace_text: str | None = None, attempt_text: str | None = None,
+          memory_kind: str | None = None, debt_text: str | None = None, item_skips: dict | None = None) -> str:
     earlier = ", ".join(x for x in scope if x != ms.id) or "none"
     criteria = "\n".join(ms.criteria) or ms.body
     items = validate_work_items(cfg["agent"].get("work_items", []))
@@ -211,8 +388,7 @@ def build(cfg, ms, scope: list[str], strategy: str, feedback: list[dict], total:
         scope.index(failure["milestone"]), failure["id"])) if regressions else None
     selected = None
     if feedback and regression is None and all(f.get("milestone") == ms.id for f in feedback):
-        failing_ids = {f["id"] for f in feedback}
-        selected = next((item for item in current_items if failing_ids.intersection(item["criteria"])), None)
+        selected = _pick_item(current_items, {f["id"] for f in feedback}, item_skips)
     if regression is not None:
         parts = [REGRESSION_REPAIR.format(
             context=cfg["context"], m=ms.id, title=ms.title, earlier=earlier,
@@ -245,10 +421,17 @@ def build(cfg, ms, scope: list[str], strategy: str, feedback: list[dict], total:
                 or len(text) > REJECTED_CANDIDATE_MAX_CHARS:
             raise ValueError("Invalid rejected-candidate feedback scope or size")
         parts.append(text)
+    if attempt_text:
+        parts.append(attempt_text)
+    if debt_text:
+        parts.append(debt_text)
     project_rules = "".join(f"- {r}\n" for r in rules)
     parts.append(RULES.format(project_rules=project_rules))
     if memory:
-        parts.append(MEMORY.format(store=memory[0], text=memory[1]))
+        header = MEMORY.format(store=memory[0], text=memory[1])
+        if memory_kind in MEMORY_SEED_ORIGINS:
+            header = header.replace("lessons curated from earlier milestones of this project", MEMORY_SEED_ORIGINS[memory_kind], 1)
+        parts.append(header)
     if workspace_text:
         parts.append(workspace_text)
     if spec_text is not None:

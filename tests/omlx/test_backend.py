@@ -516,3 +516,32 @@ def test_text_only_tool_history_keeps_null_assistant_content_and_exact_tool_resu
     client=OMLXClient(dict(model,text_only=True),requester=requester)
     client.count_tokens(payload);client.chat(payload)
     assert calls[0]['messages']==calls[1]['messages']==payload['messages']
+
+
+# ---- oMLX keepalive error bodies (HTTP 200 whose body is an error object) -----------------------------------------------
+
+def keepalive_error(code, message="Model output contains an unrecoverable tool call. Previously delivered tool calls must not be executed again on retry."):
+    return {'error': {'message': message, 'type': 'server_error', 'param': None, 'code': code}}
+
+
+@pytest.mark.parametrize('code', ['invalid_tool_call', 'incomplete_tool_call'])
+def test_a_tool_call_error_body_is_a_completed_rejection_not_a_model_mismatch(model, payload, code):
+    from llmstack.m4.common import CompletedRejection
+    with pytest.raises(CompletedRejection, match=code) as info:
+        OMLXClient(model, requester=lambda *a, **k: keepalive_error(code)).chat(payload)
+    assert info.value.status == 502 and 'response.model' not in str(info.value)
+
+
+@pytest.mark.parametrize('body', [keepalive_error('some_other_code', 'prefill memory exceeded'),
+                                  {'error': {'message': 'boom', 'type': 'server_error'}}])
+def test_any_other_error_body_keeps_its_message_and_stays_an_unclassified_failure(model, payload, body):
+    from llmstack.m4.common import CompletedRejection
+    with pytest.raises(LocalError) as info:
+        OMLXClient(model, requester=lambda *a, **k: body).chat(payload)
+    assert not isinstance(info.value, CompletedRejection) and info.value.status == 502
+    assert body['error']['message'] in str(info.value) and 'response.model' not in str(info.value)
+
+
+def test_an_error_object_next_to_choices_is_not_mistaken_for_a_rejection(model, payload):
+    mixed = {'model': 'fixture-model', 'choices': [], 'error': {'code': 'invalid_tool_call', 'message': 'x'}}
+    assert OMLXClient(model, requester=lambda *a, **k: mixed).chat(payload) == mixed

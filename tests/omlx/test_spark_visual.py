@@ -127,12 +127,22 @@ def test_malformed_or_wrong_scope_verdict_rejected(content):
         visual.parse_verdict(content, 'M1')
 
 
-def test_non_boolean_and_empty_evidence_are_rejected():
-    for bad in ({'passed': 1, 'evidence': 'Visible walls here.'}, {'passed': True, 'evidence': 'yes'}):
+def test_unrecognised_booleans_and_empty_evidence_are_rejected():
+    for bad in ({'passed': 2, 'evidence': 'Visible walls here.'}, {'passed': 'maybe', 'evidence': 'Visible walls here.'},
+                {'passed': 1.0, 'evidence': 'Visible walls here.'}, {'passed': True, 'evidence': 'yes'}):
         item = verdict()
         item['checks']['maze_visible'] = bad
         with pytest.raises(LocalError):
             visual.parse_verdict(json.dumps(item), 'M1')
+
+
+@pytest.mark.parametrize('spelling,expected', [('true', True), ('True', True), ('yes', True), ('1', True), (1, True),
+                                               ('false', False), ('False', False), ('no', False), ('0', False), (0, False),
+                                               (None, False)])
+def test_common_boolean_spellings_are_converted(spelling, expected):
+    item = verdict()
+    item['checks']['maze_visible'] = {'passed': spelling, 'evidence': 'Visible walls here.'}
+    assert visual.parse_verdict(json.dumps(item), 'M1')['checks']['maze_visible']['passed'] is expected
 
 
 def test_single_vision_call_records_actual_usage_and_observations(fixture):

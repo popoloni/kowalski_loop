@@ -9,7 +9,7 @@ import threading
 import time
 from typing import Any, cast
 import urllib.parse
-from .common import LocalError, append_json, now, offline_env, request_json
+from .common import CompletedRejection, LocalError, append_json, now, offline_env, request_json
 from llmstack.managed_config import unchanged
 from llmstack.native_metrics import response_evidence
 from llmstack.generation_policy import reasoning_policy, sampler_defaults, validate_sampling, SAMPLERS
@@ -279,17 +279,19 @@ class Engine:
     def generate(self, payload, *, internal_headroom=False):
         try:
             return self._generate_once(payload, internal_headroom=internal_headroom)
-        except EmptyCompletionError as first:
-            # The first native call completed without text or a tool call (typically a reasoning-only reply cut
-            # at the thinking budget). Nothing executed and its tokens were settled, so the state is known:
-            # allow exactly one more native submission. A second empty reply is fatal, as before.
-            self.emit('empty_completion_retry', error=str(first), automatic_retries=1,
-                      scope='One resubmission after a completed empty native response; counted in the native budget.')
+        except CompletedRejection as first:
+            # The first native call completed but its output was unusable: empty (typically a reasoning-only reply cut
+            # at the thinking budget) or a tool call the server itself rejected (oMLX invalid_tool_call). Nothing was
+            # executed and the budget was settled, so the state is known: allow exactly one more native submission.
+            # A second such reply is fatal, as before.
+            self.emit('empty_completion_retry' if isinstance(first, EmptyCompletionError) else 'completed_rejection_retry',
+                      error=str(first), automatic_retries=1,
+                      scope='One resubmission after a completed unusable native response; counted in the native budget.')
             try:
                 response = self._generate_once(payload, internal_headroom=internal_headroom)
                 self.update(last_error=None)
                 return response
-            except EmptyCompletionError:
+            except CompletedRejection:
                 self.poisoned = True
                 self.tool_gate_passed = False
                 self.update(generation_state_uncertain=True, tool_gate_passed=False, phase='failed')
@@ -429,7 +431,8 @@ class Engine:
         except LocalError as e:
             if native_reservation is not None:
                 from llmstack.three_loop.native_budget import settle
-                settle(self.cfg, native_reservation, response, uncertain=response is None)
+                # A completed rejection ended the generation with a known outcome; its reserved output is charged, not left pending.
+                settle(self.cfg, native_reservation, response, uncertain=response is None and not isinstance(e, CompletedRejection))
                 native_reservation = None
             if isinstance(e, ToolContractError):
                 # Native generation completed. Reject the whole tool response and
@@ -442,7 +445,7 @@ class Engine:
                 self.update(tool_contract_blocked=True, last_tool_error={
                     'at': now(), 'session_id': self.session_id, 'model': self.alias,
                     'error': str(e), 'http_status': e.status, **e.details})
-            if submitted and e.status >= 500 and not isinstance(e, EmptyCompletionError):
+            if submitted and e.status >= 500 and not isinstance(e, CompletedRejection):
                 self.poisoned = True
             self.emit('request', status='error', http_status=e.status, error=str(e), submitted=submitted, **budget_evidence, **evidence, tool_selection=tool_evidence,
                       wall_seconds=time.monotonic()-started)

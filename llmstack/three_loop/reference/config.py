@@ -79,13 +79,24 @@ DEFAULTS = {
 }
 
 
+# Optional keys are absent by default, so configurations (and their digests) that never set them are unchanged.
+OPTIONAL_KEYS = frozenset({("agent.", "embed_spec"), ("agent.", "workspace_map"), ("agent.", "attempt_digest"),
+                           ("agent.", "symbol_index"), ("progress.", "noop_limit"), ("memory.", "seed_store"),
+                           ("memory.", "seed_gate"), ("memory.", "seed_version"), ("memory.", "recheck_seed"),
+                           ("memory.", "learn_from_failures"), ("progress.", "debt_ids"),
+                           ("agent.", "rotate_work_items"), ("memory.", "tool_aware_lessons"),
+                           ("agent.", "embed_workspace"), ("agent.", "embed_workspace_max_chars")})
+# Hard ceiling on criteria one stage config may list as technical debt (2.14). The operator's thresholds (plan.debt) are
+# enforced by the runner and may be lower; this only bounds what the engine will ever waive.
+DEBT_MAX_IDS = 10
+
+
 def _merge(base: dict, over: dict, where: str = "") -> dict:
     out = copy.deepcopy(base)
     for k, v in over.items():
         if k.startswith("_"):  # comments such as "_note" are allowed and ignored
             continue
-        # Optional and absent by default, so configurations (and their digests) that never set it are unchanged.
-        if k not in base and not (where == "agent." and k in ("embed_spec", "workspace_map")):
+        if k not in base and (where, k) not in OPTIONAL_KEYS:
             raise ValueError(f"unknown configuration key: {where}{k}")
         if k in base and isinstance(base[k], dict) and isinstance(v, dict):
             out[k] = _merge(base[k], v, f"{where}{k}.")
@@ -198,7 +209,37 @@ def load(path: Path, overrides: dict | None = None) -> Config:
     if (not isinstance(progress, dict)
             or type(progress.get("plateau_limit")) is not int or progress["plateau_limit"] <= 0):
         raise ValueError("progress.plateau_limit must be a positive integer")
+    for key in ("repeat_limit", "noop_limit"):
+        if key in progress and (type(progress[key]) is not int or progress[key] <= 0):
+            raise ValueError(f"progress.{key} must be a positive integer")
+    if type(progress.get("strategy_switches")) is not int or progress["strategy_switches"] < 0:
+        raise ValueError("progress.strategy_switches must be a nonnegative integer")
+    if "debt_ids" in progress:
+        ids = progress["debt_ids"]
+        if not isinstance(ids, list):
+            raise ValueError("progress.debt_ids must be a list of criterion ids")
+        if any(not isinstance(i, str) or not i.strip() for i in ids):
+            raise ValueError("progress.debt_ids must hold nonempty strings")
+        if len(set(ids)) != len(ids):
+            raise ValueError("progress.debt_ids must not contain duplicates")
+        if len(ids) > DEBT_MAX_IDS:
+            raise ValueError(f"progress.debt_ids holds at most {DEBT_MAX_IDS} criteria")
     cfg = Config(path, raw)
+    memory = raw["memory"]
+    for key in ("recheck_seed", "learn_from_failures", "tool_aware_lessons"):
+        if key in memory and type(memory[key]) is not bool:
+            raise ValueError(f"memory.{key} must be a Boolean")
+    if "seed_store" in memory:
+        if not isinstance(memory["seed_store"], str) or not memory["seed_store"].strip():
+            raise ValueError("memory.seed_store must be a nonempty relative path")
+        if memory.get("seed_gate") not in ("accepted", "failed_round"):
+            raise ValueError("memory.seed_gate must be accepted or failed_round when memory.seed_store is set")
+        if not isinstance(memory.get("seed_version", ""), str):
+            raise ValueError("memory.seed_version must be a string")
+        if not cfg.p(memory["seed_store"]).is_dir():
+            raise ValueError(f"memory.seed_store must be a folder: {cfg.p(memory['seed_store'])}")
+    elif "seed_gate" in memory or "seed_version" in memory:
+        raise ValueError("memory.seed_gate/seed_version require memory.seed_store")
     for label, p in (("spec", cfg.spec), ("verify.tests", cfg.tests)):
         if not p.exists():
             raise ValueError(f"{label} not found: {p}")
@@ -211,6 +252,12 @@ def load(path: Path, overrides: dict | None = None) -> Config:
         raise ValueError("verify.report must be 'junit' or 'json'")
     items = validate_work_items(raw["agent"]["work_items"])
     agent = raw["agent"]
+    if "embed_workspace_max_chars" in agent and (type(agent["embed_workspace_max_chars"]) is not int
+                                                 or agent["embed_workspace_max_chars"] <= 0):
+        raise ValueError("agent.embed_workspace_max_chars must be a positive integer")
+    for key in ("attempt_digest", "symbol_index", "rotate_work_items", "embed_workspace"):
+        if key in agent and type(agent[key]) is not bool:
+            raise ValueError(f"agent.{key} must be a Boolean")
     if agent["execution_mode"] not in ("claude", "direct_patch"):
         raise ValueError("agent.execution_mode must be 'claude' or 'direct_patch'")
     if agent["patch_prompt_format"] not in ("json", "literal"):

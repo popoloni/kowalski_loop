@@ -45,11 +45,11 @@ def test_explicit_48_turns_and_trial_budgets_normalize_without_changing_defaults
     assert not (tmp_path / "run").exists()
 
 
-@pytest.mark.parametrize("value", [49, 0, True, False, 48.0, "48", None])
+@pytest.mark.parametrize("value", [61, 0, True, False, 60.0, "60", None])
 def test_cli_turn_bound_rejects_larger_or_noninteger_values(tmp_path, value):
     raw = explicit_profile(tmp_path)
     raw["claude"]["max_turns"] = value
-    with pytest.raises(LocalError, match=r"claude.max_turns.*1\.\.48"):
+    with pytest.raises(LocalError, match=r"claude.max_turns.*1\.\.60"):
         normalize(raw, tmp_path / "llmstack_config.json")
 
 
@@ -79,7 +79,7 @@ def test_49k_does_not_expand_other_profiles(tmp_path, profile):
         normalize(raw, tmp_path / "llmstack_config.json")
 
 
-@pytest.mark.parametrize("context", [32769, 49151, 49153, 65536, 49152.0, True])
+@pytest.mark.parametrize("context", [32769, 49151, 49153, 65535, 65537, 81920, 49152.0, True])
 def test_unlisted_contexts_remain_rejected(tmp_path, context):
     raw = explicit_profile(tmp_path)
     raw["session"]["context_tokens"] = context

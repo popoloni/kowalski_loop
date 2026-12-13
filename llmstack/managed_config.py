@@ -192,7 +192,7 @@ def normalize(raw, path):
     boolean(d.get("auto_start"), "dashboard.auto_start")
     number(d.get("refresh_seconds"), "dashboard.refresh_seconds", 0.2, 10)
     number(c.get("timeout_seconds"), "claude.timeout_seconds", 10, 3600)
-    integer(c.get("max_turns"), "claude.max_turns", 1, 48)
+    integer(c.get("max_turns"), "claude.max_turns", 1, 60)
     if "read_max_tokens" in c and (type(c["read_max_tokens"]) is not int or c["read_max_tokens"] <= 0):
         raise LocalError("claude.read_max_tokens must be a positive integer when configured.")
     tools = c.get("tools")

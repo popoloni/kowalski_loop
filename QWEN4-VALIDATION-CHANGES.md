@@ -14,3 +14,39 @@ Merged into this tree from the former runs/.../work/qwen4-only-source. Replaced 
   best-product seeding between rounds (round_seed) and between batches (resume_from), turn cap 12-20, context 49152/65536,
   larger Spark budgets, Docker container check, relay clean-up after a start-up failure, .DS_Store ignored in the frozen inventory.
 - examples/three-loop/spark-run-2d/prepare_stage.py: spec embedded for every stage, workspace map, integration and renderer rules.
+
+## 2.13 (controller revision 2.13-l3-carry)
+
+See the "2.13" section of examples/three-loop/spark-run-2d/README.md for every new plan and config key and its default.
+New: three_loop/l3_library.py (cross-run L3 library), three_loop/run_metrics.py and tools/summarize_three_loop_runs.py
+(measurement), engine seed/recheck/failure learning/attempt digest/no-op handling, honoured progress limits, checkpoint
+seeding with full integrity checks, max_turns up to 60 (managed_config cap raised from 48), read_lines, engine_options.
+Test-suite changes needed by earlier Qwen4 edits: the offline runner fixture stubs check_container, test doubles accept the
+extended run_job signature, the Spark Spark budgets are 400 calls / 12M tokens / 14400 s, the common configuration accepts
+65536-token contexts and up to 60 turns, and prepare_stage prompt aids are opt-in (prompt_aids) so 2.12 output is unchanged.
+
+## 2.14 (controller revision 2.14-technical-debt)
+
+Optional technical debt (plan key `debt`: false/absent = off; true or an object with max_per_stage=2, max_total=3, min_stage=M3 as defaults): a stage that stays at a few failing criteria for 2 consecutive rounds closes
+as `accepted_with_debt` after the normal visual gate, the criteria are carried to the next stage (`progress.debt_ids`) and the
+batch can only end as `completed_with_debt`, never `completed`. See the "2.14" section of
+examples/three-loop/spark-run-2d/README.md. New: three_loop/debt.py (policy). Changed: engine (waiver of declared debt), runner
+(`accepted(debt=)`, inheritance between stages, resume, statuses, exit code 3), prepare_stage (`previous_debt`), summarizer and
+metrics (`accepted_with_debt`). Worker exit code is 0 only for `completed`.
+
+## 2.15 (controller revision 2.15-work-item-rotation)
+
+Work-item rotation (an attempt that gains nothing sets its work item aside), tool-aware lesson wording, failure learning skipped
+when no attempt edited anything, and an experimental embedded workspace source; see the "2.15" section of
+examples/three-loop/spark-run-2d/README.md. The 8-attempt cap per milestone (ledger.validate_limits) is deliberately unchanged;
+more attempts come from `max_rounds` (up to 5).
+
+Also in 2.15: oMLX reports a failure that happens after its JSON keepalive has sent HTTP 200 as an error object in the body
+(`{"error": {"code": "invalid_tool_call" | "incomplete_tool_call", ...}}`, see omlx/server.py `_ToolCallGenerationError`). The adapter
+used to read such a body as a response with the wrong `model` (502) and the gateway then poisoned the session and left the native
+budget reservation pending, which blocked the whole batch (batch 31, attempt 8, the first `invalid_tool_call` in every oMLX log).
+It is now a `CompletedRejection` (llmstack/m4/common.py; `EmptyCompletionError` is a subclass): the budget is settled (the reserved
+output is charged), the session stays usable and the gateway resubmits the same request exactly once (event
+`completed_rejection_retry`); a second one in a row is fatal as before. Any other error object keeps its message and is still an
+unclassified failure that poisons the session.
+

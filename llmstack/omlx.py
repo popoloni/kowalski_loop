@@ -21,7 +21,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .m4.common import LocalError, NoRedirect
+from .m4.common import CompletedRejection, LocalError, NoRedirect
 from .generation_policy import reasoning_policy, sampler_defaults, validate_sampling, SAMPLERS
 
 
@@ -327,6 +327,10 @@ def _request_json(url, payload=None, *, token=None, timeout=30):
         raise failure('oMLX returned invalid JSON.', 502, 'invalid_json', 'local_response') from None
 
 
+# oMLX error codes that mean a finished generation whose tool call could not be parsed (nothing was delivered).
+COMPLETED_REJECTION_CODES = ('invalid_tool_call', 'incomplete_tool_call')
+
+
 class OMLXClient:
     """Authenticated operations pinned to one model and the tokenize-v1 contract."""
     def __new__(cls, model, *, requester=None):
@@ -569,6 +573,15 @@ class OMLXClient:
         # native tokenizer has auto semantics and cannot enforce tool_choice.
         wire_payload.pop('tool_choice', None)
         response = self.request('/chat/completions', wire_payload, timeout=timeout)
+        error = response.get('error')
+        if isinstance(error, dict) and 'choices' not in response:
+            # oMLX's JSON keepalive has already sent HTTP 200, so a failure arrives as an error object in the body.
+            code = error.get('code')
+            if code in COMPLETED_REJECTION_CODES:
+                raise CompletedRejection(f'oMLX completed the generation but rejected its own output ({code}); '
+                                         'no tool call was delivered or executed.', 502)
+            raise LocalError(f'oMLX returned an error object ({code or error.get("type") or "unclassified"}): '
+                             f'{str(error.get("message", ""))[:300]}', 502)
         if response.get('model') != self.api_model:
             raise LocalError('oMLX response.model does not match the configured api_model.', 502)
         return response

@@ -97,25 +97,31 @@ def engine_tree_hash(root):
     return result.hexdigest()
 
 
-def _all_pass(report, stage):
+def _all_pass(report, stage, allowed=()):
+    """Every criterion passed; with allowed (technical debt, 2.14) those ids may fail and nothing else may."""
     expected = expected_criteria(stage)
     prefix = list(STAGES[:STAGES.index(stage) + 1])
     _require(isinstance(report, dict), "Missing final verification object")
     rows = report.get("results")
     _require(isinstance(rows, list) and len(rows) == len(expected),
              "Final verification has the wrong number of criteria")
-    seen = set()
+    seen, failing = set(), set()
     for row in rows:
         _require(isinstance(row, dict), "Invalid verification row")
         criterion = row.get("id")
         _require(isinstance(criterion, str) and criterion in expected and criterion not in seen,
                  "Verification criteria are missing, duplicated or outside the prior stage")
-        _require(row.get("milestone") == expected[criterion] and row.get("pass") is True,
-                 f"Prior criterion is not accepted: {criterion}")
-        _require(row.get("status", "pass") == "pass", f"Non-pass criterion status: {criterion}")
+        if criterion in allowed and row.get("pass") is False:
+            _require(row.get("milestone") == expected[criterion] and row.get("status", "failure") != "pass",
+                     f"Inconsistent technical-debt criterion row: {criterion}")
+            failing.add(criterion)
+        else:
+            _require(row.get("milestone") == expected[criterion] and row.get("pass") is True,
+                     f"Prior criterion is not accepted: {criterion}")
+            _require(row.get("status", "pass") == "pass", f"Non-pass criterion status: {criterion}")
         seen.add(criterion)
     summary = report.get("summary", {})
-    _require(isinstance(summary, dict) and summary.get("passed") == len(expected)
+    _require(isinstance(summary, dict) and summary.get("passed") == len(expected) - len(failing)
              and summary.get("total") == len(expected) and summary.get("unmapped", 0) == 0,
              "Verification totals do not establish full prior acceptance")
     for field in ("scope", "milestones", "automatic_acceptance_scope"):
@@ -123,42 +129,52 @@ def _all_pass(report, stage):
             _require(report[field] == prefix, f"Verification {field} is not the exact prior prefix")
     _require(not report.get("setup_failure") and not report.get("workspace_changed")
              and not report.get("workspace_changed_during_verification")
-             and report.get("automatic_acceptance", True) is True,
+             and report.get("automatic_acceptance", not failing) is (not failing),
              "Browser evidence does not establish acceptance")
+    return sorted(failing)
 
 
-def _accepted_steps(steps, stage):
+def _accepted_steps(steps, stage, escalated=False):
+    """The accepted prior milestone prefix; with escalated (a technical-debt stage) the stage's own step may be escalated."""
     prefix = STAGES[:STAGES.index(stage) + 1]
     _require(isinstance(steps, dict) and set(steps) == set(prefix),
              "Previous run must contain exactly the accepted prior milestone prefix")
-    _require(all(isinstance(step, dict) and step.get("status") == "accepted"
-                 and not step.get("active_attempt") for step in steps.values()),
+    _require(all(isinstance(step, dict) and not step.get("active_attempt")
+                 and (step.get("status") == "accepted" or (escalated and name == stage and step.get("status") == "escalated"))
+                 for name, step in steps.items()),
              "Previous run contains an unaccepted or active milestone")
 
 
-def verify_previous(previous_run, prior_stage):
-    """Read only the final product and final evidence, never an attempt workspace."""
+def verify_previous(previous_run, prior_stage, debt=None):
+    """Read only the final product and final evidence, never an attempt workspace.
+
+    debt (2.14, technical debt) is {"ids": [criteria that may still fail], "job_status": "completed" | "escalated"}; without
+    it the previous run must be completed with every criterion passing."""
+    debt = debt or {"ids": (), "job_status": "completed"}
+    allowed, job_status = set(debt["ids"]), debt["job_status"]
+    _require(job_status in ("completed", "escalated"), "Unsupported previous job status")
     previous_run = Path(previous_run).resolve()
     summary_path = previous_run / "summary.json"
     summary = _json(summary_path)
-    _require(summary.get("status") == "completed", "Previous run is not completed")
-    _accepted_steps(summary.get("milestones"), prior_stage)
-    _all_pass(summary.get("final_verification"), prior_stage)
+    _require(summary.get("status") == job_status, "Previous run is not completed" if job_status == "completed"
+             else "Previous run did not stop as an escalated technical-debt stage")
+    _accepted_steps(summary.get("milestones"), prior_stage, job_status == "escalated")
+    _all_pass(summary.get("final_verification"), prior_stage, allowed)
     product = previous_run / "product"
     _plain_tree(product, reject_ignored=True)
     _require((product / "index.html").is_file(), "Previous product has no index.html")
     browser_path = previous_run / "browser" / "report.json"
     if browser_path.exists():
         evidence = _json(browser_path)
-        _all_pass(evidence, prior_stage)
+        _all_pass(evidence, prior_stage, allowed)
         recorded, actual = evidence.get("workspace_sha256"), browser_tree_hash(product)
         source = "browser/report.json:workspace_sha256"
     else:
         evidence = _json(previous_run / "state.json")
-        _require(evidence.get("status") == "completed" and isinstance(summary.get("frozen"), dict)
+        _require(evidence.get("status") == job_status and isinstance(summary.get("frozen"), dict)
                  and evidence.get("frozen") == summary["frozen"],
                  "Completed engine state does not match the final summary")
-        _accepted_steps(evidence.get("steps"), prior_stage)
+        _accepted_steps(evidence.get("steps"), prior_stage, job_status == "escalated")
         recorded, actual = evidence.get("workspace_sha"), engine_tree_hash(product)
         source = "state.json:workspace_sha"
     _require(isinstance(recorded, str) and re.fullmatch(r"[0-9a-f]{64}", recorded)
@@ -196,7 +212,7 @@ def validate_stage(fixture_root, stage):
     return source, metadata
 
 
-def _rules(stage, guidance_profile="legacy", embedded=False):
+def _rules(stage, guidance_profile="legacy", embedded=False, aids=False):
     reading = (
         "The complete SPEC.md is included at the end of this prompt and is already in context. Never Read, Glob or search for "
         "SPEC.md, README.md or maze.txt; the maze and every rule are in that text. Spend your turns on the source and on edits."
@@ -232,9 +248,10 @@ def _rules(stage, guidance_profile="legacy", embedded=False):
             "Use bounded file-tool reads to identify the relevant state, behavior and rendering owners; do not assume "
             "internal filenames, helper names or defects from another implementation. Reuse the current architecture "
             "and diagnose only the supplied current-run evidence. Public hooks and behavior come from SPEC.md.",
+        ] + ([] if not aids else [
             "Drawing code only matters if it runs: after writing a renderer, confirm that the real-time frame loop calls it on every "
             "frame (not only the HUD update) and that it paints the maze, Spark and drones while playing and behind the title overlay.",
-        ] + ([] if stage == "M1" else [
+        ]) + ([] if stage == "M1" or not aids else [
             "Integration check: new or changed code only takes effect once index.html loads it with a classic script tag "
             "(before any script that uses it) and the existing game loop or step function actually calls it. The workspace "
             "map in this prompt lists what index.html loads and which scripts it does not load. If a checked value never "
@@ -784,7 +801,8 @@ def _independent_work_items(stage):
     return items
 
 
-def prepare_stage(stage, out, previous_run=None, *, fixture_root=FIXTURE_ROOT, guidance_profile="legacy"):
+def prepare_stage(stage, out, previous_run=None, *, fixture_root=FIXTURE_ROOT, guidance_profile="legacy", prompt_aids=False,
+                  previous_debt=None):
     _require(stage in STAGES, "Stage must be M1 through M6")
     _require(guidance_profile in ("legacy", "independent-spec-v1"), "Unsupported guidance profile")
     fixture_root, out = Path(fixture_root).resolve(), Path(out).absolute()
@@ -800,18 +818,21 @@ def prepare_stage(stage, out, previous_run=None, *, fixture_root=FIXTURE_ROOT, g
     if previous_run is not None:
         prior = Path(previous_run).resolve()
         _require(not out.is_relative_to(prior), "Output must be outside the previous run")
-        product, previous = verify_previous(prior, STAGES[STAGES.index(stage) - 1])
+        product, previous = verify_previous(prior, STAGES[STAGES.index(stage) - 1], previous_debt)
     prefix = list(STAGES[:STAGES.index(stage) + 1])
     config.update(project=f"spark-run-2d-{stage}", spec="spec/SPEC.md", spec_extra=["spec/maze.txt"], seed="seed")
     config["_note"] = f"Independent cumulative stage {stage}; next-stage preparation requires explicit selection and prior acceptance."
     config["verify"].update(tests="acceptance", command=["node", "{tests}/run.mjs", "--game", "{workspace}",
         "--out", "{report}", "--evidence", "{artifacts}/browser", "--milestones", ",".join(prefix)])
-    # Each stage's cumulative specification is at most about 38 KB, so it is supplied in the prompt together
-    # with a generated workspace map; otherwise fresh conversations spend most turns and context reading them.
-    embedded = (source / "spec" / "SPEC.md").stat().st_size <= 40_000
-    config["agent"]["embed_spec"] = embedded
-    config["agent"]["workspace_map"] = True
-    config["agent"]["rules"] = _rules(stage, guidance_profile, embedded)
+    # Optional prompt aids (off by default, so 2.12 configurations and digests are unchanged). Each stage's cumulative
+    # specification is at most about 38 KB, so it can be supplied in the prompt together with a generated workspace map;
+    # otherwise fresh conversations spend most turns and context reading them.
+    embedded = prompt_aids and (source / "spec" / "SPEC.md").stat().st_size <= 40_000
+    if prompt_aids:
+        config["agent"]["embed_spec"] = embedded
+        config["agent"]["workspace_map"] = True
+    config["agent"]["rules"] = (_rules(stage, guidance_profile, embedded, prompt_aids) if prompt_aids
+                                else _rules(stage, guidance_profile))
     config["agent"]["work_items"] = _work_items(stage, guidance_profile)
     config["memory"]["instructions"] = (
         f"Keep concise troubleshooting lessons from repairs actually observed in the current {stage} attempt. "

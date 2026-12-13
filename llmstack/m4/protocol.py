@@ -9,7 +9,7 @@ import json
 import hashlib
 import re
 import uuid
-from .common import LocalError
+from .common import CompletedRejection, LocalError
 
 
 class ToolContractError(LocalError):
@@ -23,7 +23,7 @@ class ToolContractError(LocalError):
         self.details = details
 
 
-class EmptyCompletionError(LocalError):
+class EmptyCompletionError(CompletedRejection):
     """A completed native response that carried neither text nor a tool call.
 
     The generation finished (finish reason and usage are recorded), nothing was

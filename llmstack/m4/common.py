@@ -18,6 +18,15 @@ class LocalError(RuntimeError):
         self.status = status
 
 
+class CompletedRejection(LocalError):
+    """The native server finished the request and itself declared its output unusable.
+
+    The state is known: generation ended, no tool call was delivered or executed, and the server reports the failure in a
+    well-formed error object. It is therefore not an uncertain inference: the native budget is settled (the reserved output is
+    charged), the session stays usable, and the gateway may submit the same request exactly once more.
+    """
+
+
 class HeadroomCompressionError(LocalError):
     """The proxy reported failed compression after possible forwarding."""
 

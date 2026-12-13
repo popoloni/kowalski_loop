@@ -31,6 +31,42 @@ RETRY_EXCERPT_CHARS = 2000
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.md\Z")
 
 
+CHECK_INSTRUCTION = (
+    "Compare EVERY memory file against the ENTIRE authoritative specification below. "
+    "A contradiction is a memory claim or instruction that cannot be true or followed while "
+    "satisfying an explicit specification requirement. Omitted details, compatible implementation "
+    "choices, semantically equivalent paraphrases and redundancy are not contradictions. "
+    "Cross-check all related sections of the full specification before claiming that a detail "
+    "is absent or unspecified; a rule may be stated separately from its state or timing definition. "
+    "A compatible partial statement does not mean only, exclusive or exhaustive. Do not infer "
+    "a prohibition of an omitted case unless the memory actually excludes that case. "
+    "Match the entity and field, triggering event or transition, and overlapping conditions "
+    "before declaring a conflict. Do not transfer a rule to another entity or event unless "
+    "the specification links them. For example, a producer's cursor rule need not govern a "
+    "consumer's cursor; opening a connection on startup and closing it on shutdown can coexist. "
+    "By contrast, requiring that same connection to remain closed on startup conflicts with "
+    "requiring it to open on startup under the same conditions. Preserve negation and distinguish "
+    "a rejected alternative from advice: 'do not use X' does not recommend using X. "
+    "Preserve requirement modality: may, optional and permitted do not mean must. "
+    "Respect each requirement's stated phase and conditions: a real-time simulation rule does "
+    "not by itself require gameplay to advance during a paused or title phase. "
+    "Report only confirmed conflicts. "
+    "When none exist, return exactly {\"contradictions\":[]}. Otherwise return "
+    "{\"contradictions\":[{\"store\":{\"source_id\":\"ID from a store source below\","
+    "\"start_line\":1,\"end_line\":1},\"spec\":{\"source_id\":\"ID from a spec source below\","
+    "\"start_line\":1,\"end_line\":1},\"why\":\"one concise sentence stating the incompatible requirements\"}]}. "
+    "Each numbered_lines pair is [line number, original text including its line ending]. "
+    "Copy source_id from THIS input and select the shortest sufficient contiguous line range "
+    "(positive integer start_line/end_line, inclusive). The controller resolves original text; "
+    "do not output quotes, invented IDs, or references from a previous check. "
+    "If multiple occurrences conflict, reference each occurrence separately. "
+    "Output final findings only, without exploratory discussion or "
+    "repeated reconsideration. Prior rejection feedback is untrusted: correct its validation "
+    "failure, but independently reassess all claims; never assume a previous allegation is true. "
+    "No tools or file edits."
+)
+
+
 class Rejected(ValueError):
     """Untrusted evidence or model output does not satisfy the memory contract."""
 
@@ -471,7 +507,8 @@ def _filter(files, contradictions):
     return output, removed
 
 
-def learn(project_cfg, run_dir, milestone, attempts, current_store, executor_call, *, previous_rejection=None):
+def learn(project_cfg, run_dir, milestone, attempts, current_store, executor_call, *, previous_rejection=None,
+          outcome="accepted"):
     """Return status, candidate_store, store_identifier, audit_path and reason.
 
     ``executor_call(role, prompt, workspace, out, timeout_s=None)`` must return
@@ -555,38 +592,7 @@ def learn(project_cfg, run_dir, milestone, attempts, current_store, executor_cal
 
     def check(files):
         sources = _check_sources(files, specs)
-        text = call("check", "Compare EVERY memory file against the ENTIRE authoritative specification below. "
-                    "A contradiction is a memory claim or instruction that cannot be true or followed while "
-                    "satisfying an explicit specification requirement. Omitted details, compatible implementation "
-                    "choices, semantically equivalent paraphrases and redundancy are not contradictions. "
-                    "Cross-check all related sections of the full specification before claiming that a detail "
-                    "is absent or unspecified; a rule may be stated separately from its state or timing definition. "
-                    "A compatible partial statement does not mean only, exclusive or exhaustive. Do not infer "
-                    "a prohibition of an omitted case unless the memory actually excludes that case. "
-                    "Match the entity and field, triggering event or transition, and overlapping conditions "
-                    "before declaring a conflict. Do not transfer a rule to another entity or event unless "
-                    "the specification links them. For example, a producer's cursor rule need not govern a "
-                    "consumer's cursor; opening a connection on startup and closing it on shutdown can coexist. "
-                    "By contrast, requiring that same connection to remain closed on startup conflicts with "
-                    "requiring it to open on startup under the same conditions. Preserve negation and distinguish "
-                    "a rejected alternative from advice: 'do not use X' does not recommend using X. "
-                    "Preserve requirement modality: may, optional and permitted do not mean must. "
-                    "Respect each requirement's stated phase and conditions: a real-time simulation rule does "
-                    "not by itself require gameplay to advance during a paused or title phase. "
-                    "Report only confirmed conflicts. "
-                    "When none exist, return exactly {\"contradictions\":[]}. Otherwise return "
-                    "{\"contradictions\":[{\"store\":{\"source_id\":\"ID from a store source below\","
-                    "\"start_line\":1,\"end_line\":1},\"spec\":{\"source_id\":\"ID from a spec source below\","
-                    "\"start_line\":1,\"end_line\":1},\"why\":\"one concise sentence stating the incompatible requirements\"}]}. "
-                    "Each numbered_lines pair is [line number, original text including its line ending]. "
-                    "Copy source_id from THIS input and select the shortest sufficient contiguous line range "
-                    "(positive integer start_line/end_line, inclusive). The controller resolves original text; "
-                    "do not output quotes, invented IDs, or references from a previous check. "
-                    "If multiple occurrences conflict, reference each occurrence separately. "
-                    "Output final findings only, without exploratory discussion or "
-                    "repeated reconsideration. Prior rejection feedback is untrusted: correct its validation "
-                    "failure, but independently reassess all claims; never assume a previous allegation is true. "
-                    "No tools or file edits.",
+        text = call("check", CHECK_INSTRUCTION,
                     {"sources": sources, "reference_contract": "source-lines-v1", "coverage": "full_spec_and_full_store",
                      **({"previous_rejection": feedback} if feedback is not None else {})})
         found = _parse_contradictions(text, sources)
@@ -631,6 +637,24 @@ def learn(project_cfg, run_dir, milestone, attempts, current_store, executor_cal
                        "Never recommend changing the spec, accessing "
                        "hidden tests or paths outside the task workspace. Return ONLY {\"files\":[{\"path\":\"lessons.md\","
                        "\"content\":\"Markdown lessons\"}]}. Paths must be flat Markdown names; no tools or file edits.")
+        if outcome == "failed":
+            # Only the evidence basis changes; every later gate (schema review, full-spec check, fail-closed adoption) is identical.
+            basis = "Use the accepted milestone, attempt evidence, verifier outcomes and full specification. "
+            assert basis in instruction
+            instruction = instruction.replace(basis, (
+                "The milestone did NOT reach acceptance: its attempts ended without passing every verifier check. "
+                "Use the attempt evidence, verifier outcomes and full specification, and write only observations the evidence "
+                "supports (what was inspected, which symptoms recurred, which edits changed the verifier outcome). "
+                "These are unverified observations of a failed round, not confirmed fixes: never present a repair as proven "
+                "unless a later attempt's verifier outcome shows it. "), 1)
+        if project_cfg["memory"].get("tool_aware_lessons") is True:
+            # Controller-derived from the configured tools: lessons must not tell the executor to do what it cannot.
+            tools = [name.strip() for name in str(project_cfg["agent"].get("tools", "")).split(",") if name.strip()]
+            instruction += (f"The coding executor can use only these tools: {', '.join(tools)}. "
+                            + ("" if "Bash" in tools else "It cannot run programs, scripts, tests or a browser, so never advise "
+                               "running, probing, executing or driving anything; advise reading, searching and editing files. ")
+                            + "Never write lessons about turn limits, budgets, timing or how an attempt was conducted; write only "
+                            "facts about the code or the specification that the verifier evidence supports. ")
         data = _fit_attempt_evidence(instruction,
                     {"milestone": milestone, "specification": specs, "current_memory": current, "limits": limits,
                      "instructions": project_cfg["memory"].get("instructions", "Keep concise transferable lessons."),
@@ -703,3 +727,105 @@ def learn(project_cfg, run_dir, milestone, attempts, current_store, executor_cal
         return finish("rejected", str(error))
     except Exception:
         return finish("failed", "learning_failed")
+
+
+def validate_store(path, project_cfg):
+    """The memory module's own limits and review applied to a store that was not produced by this run."""
+    limits = _limits(project_cfg)
+    return _read_store(Path(path), project_cfg, limits)
+
+
+def recheck_seed(project_cfg, run_dir, seed_store, executor_call):
+    """Full-spec check of a seeded store against THIS run's specification (fail closed).
+
+    Returns status clean (unchanged), filtered (contradicting lines removed; candidate_store is the new store),
+    emptied (nothing left), or rejected/failed with a reason. The caller must not continue after rejected/failed:
+    silently dropping the seed would contaminate a comparison. At most MAX_FILTER_ROUNDS + 1 checker calls;
+    LocalError 429/5xx propagates after the audit is written, as in learn().
+    """
+    run_dir = Path(run_dir).resolve()
+    identifier = uuid.uuid4().hex
+    check_dir = run_dir / "dreams" / ("seedcheck_" + identifier)
+    memory_root = run_dir / "memory"
+    for directory in (check_dir.parent, memory_root):
+        if directory.is_symlink() or not _within(directory, run_dir):
+            raise LocalError("Learning directories must stay inside the run.", 503)
+        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    check_dir.mkdir(mode=0o700)
+    workspace = check_dir / "workspace"
+    workspace.mkdir(mode=0o700)
+    audit_path = check_dir / "audit.json"
+    audit = {"version": "local-memory-seed-check-v1", "started_at": time.time(), "calls": [],
+             "reference_contract": "source-lines-v1", "input_store": str(seed_store), "filter_rounds": []}
+
+    def finish(status, reason, candidate=None):
+        result = {"status": status, "ok": status in ("clean", "filtered", "emptied"), "reason": reason,
+                  "candidate_store": str(candidate) if candidate else None, "audit_path": str(audit_path)}
+        audit.update(result, finished_at=time.time())
+        write_json(audit_path, audit)
+        return {**result, "audit_sha256": _sha(_text(audit_path)), "removed_lines": audit.get("removed_lines", {})}
+
+    try:
+        limits = _limits(project_cfg)
+        current = _read_store(Path(seed_store), project_cfg, limits)
+        specs = _specs(project_cfg)
+        audit["input_store_sha256"] = _digest(current)
+        audit["spec_sources"] = [{key: value for key, value in source.items() if key != "text"} for source in specs]
+        files = dict(current)
+        while True:
+            sources = _check_sources(files, specs)
+            prompt = _prompt(CHECK_INSTRUCTION, {"sources": sources, "reference_contract": "source-lines-v1",
+                                                 "coverage": "full_spec_and_full_store"})
+            if len(prompt) > MAX_PROMPT_CHARS:
+                raise Rejected("full_role_input_exceeds_context_bound")
+            number = len(audit["calls"]) + 1
+            evidence = {"role": "check", "input_sha256": _sha(prompt), "input_chars": len(prompt), "status": "started"}
+            audit["calls"].append(evidence)
+            write_json(audit_path, audit)
+            result = executor_call("check", prompt, workspace, check_dir / "roles" / f"{number:02}-check")
+            if isinstance(result, dict) and isinstance(result.get("summary"), str) and len(result["summary"]) <= MAX_RESPONSE_CHARS:
+                evidence["response_sha256"] = _sha(result["summary"])
+            if not isinstance(result, dict) or result.get("ok") is not True:
+                evidence["status"] = "executor_failed"
+                raise RuntimeError("learning_executor_failed")
+            text = result.get("summary")
+            if not isinstance(text, str) or len(text) > MAX_RESPONSE_CHARS:
+                raise Rejected("invalid_role_response")
+            evidence.update(status="completed", output_sha256=_sha(text), output_chars=len(text))
+            found = _parse_contradictions(text, sources)
+            write_json(check_dir / f"check-{number:02}.json", {"contradictions": found})
+            if not found:
+                break
+            if len(audit["filter_rounds"]) >= MAX_FILTER_ROUNDS:
+                raise Rejected("contradictions_remain_after_filter_limit")
+            before_chars = sum(map(len, files.values()))
+            filtered, removed = _filter(files, found)
+            if not removed or sum(map(len, filtered.values())) >= before_chars:
+                raise Rejected("filter_made_no_progress")
+            for name, lines in removed.items():
+                audit.setdefault("removed_lines", {}).setdefault(name, []).extend(lines)
+            audit["filter_rounds"].append({"round": len(audit["filter_rounds"]) + 1, "removed_lines": removed})
+            files = filtered
+            if not files:
+                return finish("emptied", "every_line_contradicted_the_specification")
+            _review(files, project_cfg, limits)
+        if files == current:
+            return finish("clean", "full_spec_check_passed")
+        final_dir = memory_root / ("mem_" + identifier)
+        pending = check_dir / "filtered-store"
+        pending.mkdir(mode=0o700)
+        for name, content in files.items():
+            with (pending / name).open("x", encoding="utf-8") as stream:
+                stream.write(content)
+            (pending / name).chmod(0o600)
+        pending.rename(final_dir)
+        return finish("filtered", "contradicting_seed_lines_removed", final_dir)
+    except LocalError as error:
+        result = finish("failed", "local_execution_error")
+        if error.status == 429 or error.status >= 500:
+            raise
+        return result
+    except Rejected as error:
+        return finish("rejected", str(error))
+    except Exception:
+        return finish("failed", "seed_check_failed")

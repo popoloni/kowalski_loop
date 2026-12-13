@@ -26,10 +26,24 @@ import sys
 import time
 
 from llmstack.m4.common import LocalError, write_json
+from llmstack.managed_state import CONTROLLER_REVISION
+from llmstack.three_loop.l3_library import L3Library
+from llmstack.three_loop import debt as debt_policy
+from llmstack.three_loop import run_metrics
 
 REVISION = "local-three-loop-validation-v1"
 IGNORE = {"__pycache__", ".pytest_cache", ".git", "node_modules"}
 STAGES = tuple(f"M{i}" for i in range(1, 7))
+# A stage closed with technical debt (2.14, plan.debt) is "accepted_with_debt": promoted like an accepted stage, never counted as one.
+ACCEPTED = ("accepted", "accepted_with_debt")
+# plan.engine_options: optional 2.13 engine keys written into each stage's frozen threeloop.json.
+ENGINE_OPTIONS = {"attempt_digest": ("agent", bool), "symbol_index": ("agent", bool),
+                  "learn_from_failures": ("memory", bool), "recheck_seed": ("memory", bool), "noop_limit": ("progress", int),
+                  "rotate_work_items": ("agent", bool), "tool_aware_lessons": ("memory", bool),
+                  "embed_workspace": ("agent", bool), "embed_workspace_max_chars": ("agent", int)}
+# round_seed: where a retry round starts. The original names (fresh, best) stay valid for archived plans.
+ROUND_SEED_MODES = {"fresh": "predecessor", "predecessor": "predecessor",
+                    "best": "best_checkpoint", "best_checkpoint": "best_checkpoint"}
 
 
 def load(path):
@@ -112,8 +126,29 @@ def validate_plan(plan):
                                or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,60}", resume["batch"])
                                or resume["batch"] == plan.get("name")):
         raise LocalError("resume_from must name one earlier batch.")
-    if plan.get("round_seed", "fresh") not in ("fresh", "best"):
-        raise LocalError("round_seed must be fresh or best.")
+    options = plan.get("engine_options")
+    if options is not None and (not isinstance(options, dict) or any(
+            key not in ENGINE_OPTIONS or type(value) is not ENGINE_OPTIONS[key][1] or (ENGINE_OPTIONS[key][1] is int and value <= 0)
+            for key, value in options.items())):
+        raise LocalError("engine_options may only set " + ", ".join(ENGINE_OPTIONS) + " with Boolean or positive integer values.")
+    if "read_lines" in plan and (type(plan["read_lines"]) is not int or not 10 <= plan["read_lines"] <= 400):
+        raise LocalError("read_lines must be an integer from 10 to 400.")
+    if plan.get("l3_carry", False) not in (True, False):
+        raise LocalError("l3_carry must be a Boolean.")
+    if plan.get("l3_library") is not None and (not isinstance(plan["l3_library"], str)
+                                               or not Path(plan["l3_library"]).is_absolute()):
+        raise LocalError("l3_library must be an absolute path.")
+    if plan.get("prompt_aids", False) not in (True, False):
+        raise LocalError("prompt_aids must be a Boolean.")
+    if "debt" in plan:
+        if type(plan["debt"]) is not bool and not isinstance(plan["debt"], dict):
+            raise LocalError("debt must be a Boolean or an object with max_per_stage, max_total and min_stage.")
+        try:
+            debt_policy.limits_from(plan["debt"], STAGES)
+        except ValueError as error:
+            raise LocalError(str(error)) from error
+    if plan.get("round_seed", "predecessor") not in ROUND_SEED_MODES:
+        raise LocalError("round_seed must be predecessor or best_checkpoint (or the original names fresh, best).")
     rounds = plan.get("max_rounds", 1)
     if type(rounds) is not int or not 1 <= rounds <= 5:
         raise LocalError("max_rounds must be an integer from 1 to 5.")
@@ -139,8 +174,8 @@ def validate_plan(plan):
         if cfg.get("headroom", {}).get("enabled") is not True:
             raise LocalError("Headroom must remain enabled.")
         turns = cfg.get("claude", {}).get("max_turns")
-        if type(turns) is not int or not 12 <= turns <= 20 or turns != models[0]["config"]["claude"]["max_turns"]:
-            raise LocalError("Validation uses fresh conversations capped at one shared turn limit of 12 to 20.")
+        if type(turns) is not int or not 12 <= turns <= 60 or turns != models[0]["config"]["claude"]["max_turns"]:
+            raise LocalError("Validation uses fresh conversations capped at one shared turn limit of 12 to 60.")
         context = cfg.get("session", {}).get("context_tokens")
         if context not in (49152, 65536) or context != models[0]["config"]["session"]["context_tokens"]:
             raise LocalError("Models must share one explicit context of 49152 or 65536 tokens.")
@@ -282,8 +317,11 @@ class Worker:
         self.manifest = validate_manifest(self.manifest_path)
         self.plan = self.manifest["plan"]
         self.root, self.source = Path(self.plan["root"]), Path(self.plan["source"])
-        self.result = {"revision": REVISION, "status": "running", "wordfreq": {}, "spark": {},
-                       "pid": os.getpid(), "started_at": time.time(), "last_stage": None}
+        self.result = {"revision": REVISION, "controller_revision": CONTROLLER_REVISION, "status": "running",
+                       "wordfreq": {}, "spark": {}, "pid": os.getpid(), "started_at": time.time(), "last_stage": None}
+        first = self.plan["models"][0]["config"]
+        self.result["settings"] = {"max_turns": first["claude"]["max_turns"], "read_lines": self.plan.get("read_lines", 40),
+                                   "context_tokens": first["session"]["context_tokens"]}
         path = self.source / "examples/three-loop/spark-run-2d/prepare_stage.py"
         spec = importlib.util.spec_from_file_location("frozen_spark_preparation", path)
         self.helper = importlib.util.module_from_spec(spec)
@@ -331,21 +369,39 @@ class Worker:
             self._resumed = earlier
         return self._resumed
 
+    def lineage_worker(self, batch):
+        """Worker of an earlier batch whose accepted stages a resumed chain reuses (the resumed batch or one it reused from)."""
+        if not isinstance(batch, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,60}", batch) or batch == self.plan["name"]:
+            raise LocalError("Reused stage evidence must name an earlier batch.")
+        if batch == (self.plan.get("resume_from") or {}).get("batch"):
+            return self.resumed_worker()
+        workers = self.__dict__.setdefault("_lineage", {})
+        if batch not in workers:
+            earlier = Worker(self.root / "work" / batch / "manifest.json")
+            earlier.frozen()
+            workers[batch] = earlier
+        return workers[batch]
+
     def previous_owner(self, previous, label, prior_stage):
-        """The batch whose frozen evidence vouches for a seed product: this one, or the batch being resumed."""
+        """The batch whose frozen evidence vouches for a seed product: this one, the batch being resumed, or one it reused from."""
         candidates = [(self.plan["name"], self)]
         if self.plan.get("resume_from"):
             candidates.append((self.plan["resume_from"]["batch"], None))
+        candidates += [(batch, None) for batch in sorted(self.__dict__.get("_lineage_batches", ()))]
         for batch, owner in candidates:
             base = f"{batch}-{label}-{prior_stage.lower()}"
             if previous.parent == self.root / "work" and re.fullmatch(re.escape(base) + r"(-r[2-9])?", previous.name):
-                return owner or self.resumed_worker()
+                return owner or self.lineage_worker(batch)
         raise LocalError("Cross-model or unrelated product seed refused.")
+
+    @property
+    def library(self):
+        return L3Library(self.plan.get("l3_library") or self.root / "l3-library")
 
     def job_name(self, label, stage, round_=1):
         return f"{self.plan['name']}-{label}-{stage.lower()}" + ("" if round_ == 1 else f"-r{round_}")
 
-    def setup(self, model, stage, previous=None, round_=1, hints=(), seed_from=None):
+    def setup(self, model, stage, previous=None, round_=1, hints=(), seed_from=None, seed_source=None, inherited=None):
         self.frozen()
         name = self.job_name(model["label"], stage, round_)
         work, controller = self.root / "work" / name, self.root / "work" / ("controller-" + name)
@@ -370,10 +426,13 @@ class Worker:
             copy_tree(self.source / "examples/three-loop/wordfreq", fixture)
         else:
             if previous:
-                owner.accepted(previous, STAGES[STAGES.index(stage) - 1], visual=True)
+                owner.accepted(previous, STAGES[STAGES.index(stage) - 1], visual=True, debt=inherited)
             self.helper.prepare_stage(stage, fixture, previous / STAGES[STAGES.index(stage) - 1] if previous else None,
                                       fixture_root=self.source / "examples/three-loop/spark-run-2d",
-                                      guidance_profile="independent-spec-v1")
+                                      guidance_profile="independent-spec-v1",
+                                      **({"prompt_aids": True} if self.plan.get("prompt_aids") is True else {}),
+                                      **({"previous_debt": {"ids": inherited["ids"], "job_status": inherited["job_status"]}}
+                                         if inherited else {}))
         if seed_from is not None:
             # Continue from the best product of an earlier failed round instead of the stage's normal seed.
             if stage == "Wordfreq" or not (Path(seed_from) / "index.html").is_file():
@@ -385,7 +444,7 @@ class Worker:
         project["budget"]["max_attempts_per_milestone"] = attempts
         project["agent"].update(execution_mode="claude", tools="Read,Write,Edit,Glob,Grep", per_call_timeout_s=1800)
         project["agent"]["rules"].append(
-            "Locate definitions with targeted Grep and Read ranges of at most 40 lines. "
+            f"Locate definitions with targeted Grep and Read ranges of at most {self.plan.get('read_lines', 40)} lines. "
             "Make a bounded edit as soon as the relevant code is known. Each conversation has "
             f"{model['config']['claude']['max_turns']} turns; "
             "the controller verifies the saved files afterward and starts a fresh conversation if needed. "
@@ -418,6 +477,24 @@ class Worker:
                 raise LocalError("Spark output-limit guidance changed; cannot bind it to the common policy.")
             actual_limit = f"Native output is limited to {common['output_tokens']} tokens per response."
             project["agent"]["rules"] = [rule.replace(prior_limit, actual_limit) for rule in rules]
+        for key, value in (self.plan.get("engine_options") or {}).items():
+            project.setdefault(ENGINE_OPTIONS[key][0], {})[key] = value
+        if inherited:
+            # Debt the previous stage left open stays visible here and may keep failing; everything else must pass.
+            project["progress"]["debt_ids"] = list(inherited["ids"])
+        l3_seed = None
+        if self.plan.get("l3_carry") is True:
+            version = self.library.select(project["project"], model["label"], stage=stage,
+                                          batch=self.plan["name"], round_=round_)
+            if version is not None:
+                self.library.copy_into(version, fixture / "l3-seed")
+                project["memory"].update(seed_store="l3-seed", seed_gate=version["gate"], seed_version=version["version"])
+                l3_seed = {"version": version["version"], "store_sha": version["store_sha"],
+                           "gate": version["gate"], "source_job": version["job"]}
+        if self.plan.get("read_lines", 40) != 40:
+            # The same bound is stated by the stage guidance; keep every statement consistent with the plan.
+            project["agent"]["rules"] = [rule.replace("at most 40 lines", f"at most {self.plan['read_lines']} lines")
+                                         for rule in project["agent"]["rules"]]
         write_json(fixture / "threeloop.json", project)
         from llmstack.three_loop.reference.config import load as load_project
         from llmstack.three_loop.reference.spec import load as load_spec
@@ -426,6 +503,11 @@ class Worker:
         if (fixture / "preparation.json").exists():
             prep = load(fixture / "preparation.json")
             prep["config_sha256"] = sha(fixture / "threeloop.json")
+            if seed_from is not None:
+                # The checkpoint replaced the predecessor product as the workspace seed: keep this record consistent.
+                prep["seed_sha256"] = self.helper.engine_tree_hash(fixture / "seed")
+                if seed_source:
+                    prep["seed_checkpoint"] = {key: seed_source[key] for key in ("round", "snapshot_sha", "evidence_sha")}
             write_json(fixture / "preparation.json", prep)
         work.mkdir(); host.mkdir(mode=0o700); state.mkdir()
         (work / stage / "workspace").mkdir(parents=True)
@@ -442,10 +524,52 @@ class Worker:
         write_json(work / "frozen-inputs.json", {**frozen, "batch_manifest_sha256": sha(self.manifest_path),
                                                 "model": model["label"], "stage": stage, "round": round_,
                                                 "seed_from": str(seed_from) if seed_from else None,
-                                                "previous": str(previous) if previous else None})
+                                                "previous": str(previous) if previous else None,
+                                                **({"seed_source": seed_source} if seed_source is not None else {}),
+                                                **({"debt_inherited": {"ids": inherited["ids"], "from": str(previous)}} if inherited else {}),
+                                                **({"l3_seed": l3_seed} if self.plan.get("l3_carry") is True else {})})
         return name, work, controller, fixture, host, frozen
 
-    def accepted(self, work, stage, *, visual=False):
+    @staticmethod
+    def expected_frozen(project, limits):
+        """What the engine froze for this project: spec, tests, config, seed, limits and any L3 seed store."""
+        from llmstack.three_loop.reference.util import digest, tree_hash
+        memory_seed = project.p(project["memory"].get("seed_store"))
+        return {**project.frozen(), "seed": tree_hash(project.seed) if project.seed else None,
+                "limits": digest(limits), **({"memory_seed": tree_hash(memory_seed)} if memory_seed else {})}
+
+    def debt_limits(self):
+        """Thresholds of this batch's technical-debt policy (plan.debt: true = defaults, or an object overriding them)."""
+        return debt_policy.limits_from(self.plan.get("debt"), STAGES)
+
+    def verified_basis(self, work, stage, basis):
+        """Earlier rounds that justify opening a debt, re-read from their own evidence: [{"failing": [ids]}, ...]."""
+        binding = load(work / "frozen-inputs.json")
+        if not isinstance(basis, list) or len(basis) < debt_policy.CONSTANT_ROUNDS - 1:
+            raise LocalError("Technical debt lacks the earlier rounds that justify it.")
+        prior, expected = [], binding.get("round", 1) - len(basis)
+        if expected < 1:
+            raise LocalError("Technical debt lacks the earlier rounds that justify it.")
+        for number, entry in enumerate(basis, expected):
+            if not isinstance(entry, dict) or set(entry) != {"round", "work", "summary_sha256", "failing"} or entry["round"] != number:
+                raise LocalError("Technical-debt basis entries must be consecutive rounds ending just before this one.")
+            path = Path(entry["work"])
+            if path.parent != self.root / "work" or path.name != self.job_name(binding["model"], stage, entry["round"]):
+                raise LocalError("Technical-debt basis points outside this batch's rounds.")
+            summary_path = path / stage / "summary.json"
+            if (sha(summary_path) != entry["summary_sha256"]
+                    or debt_policy.failing_ids(load(summary_path).get("final_verification")) != entry["failing"]):
+                raise LocalError("Technical-debt basis evidence differs from the recorded rounds.")
+            prior.append({"failing": entry["failing"]})
+        return prior
+
+    def accepted(self, work, stage, *, visual=False, debt=None):
+        """Independent acceptance of one finished job. debt (2.14) is the stage's technical-debt record: the ids that may
+        still fail, the ones carried from the previous stage, the ones this stage opened, and how the job ended."""
+        if debt is not None and not debt_policy.enabled(self.plan.get("debt")):
+            raise LocalError("Technical debt is not enabled for this batch.")
+        allowed = set(debt["ids"]) if debt else set()
+        job_status = debt["job_status"] if debt else "completed"
         directory = work / stage
         binding = load(work / "frozen-inputs.json")
         controller = self.root / "work" / ("controller-" + work.name)
@@ -460,10 +584,12 @@ class Worker:
         summary, state, final = (load(directory / p) for p in ("summary.json", "state.json", "final_verify.json"))
         rows = final.get("results", [])
         milestones = ("M1", "M2", "M3") if stage == "Wordfreq" else STAGES[:STAGES.index(stage) + 1]
-        if (summary.get("status") != "completed" or state.get("status") != "completed"
+        failing = sorted(r["id"] for r in rows if r.get("pass") is not True)
+        if (summary.get("status") != job_status or state.get("status") != job_status
                 or set(summary.get("milestones", {})) != set(milestones)
-                or any(s.get("status") != "accepted" or s.get("active_attempt") for s in summary["milestones"].values())
-                or not rows or not all(r.get("pass") is True for r in rows)
+                or any(s.get("status") != ("escalated" if job_status == "escalated" and name == stage else "accepted")
+                       or s.get("active_attempt") for name, s in summary["milestones"].items())
+                or not rows or set(failing) - allowed or (job_status == "escalated" and not failing)
                 or final != summary.get("final_verification")
                 or state.get("steps") != summary.get("milestones")
                 or state.get("frozen") != summary.get("frozen")
@@ -491,8 +617,7 @@ class Worker:
         configured_limits = common["workflow"]["three_loop"]
         configured_limits = {key: configured_limits[key] for key in
                              ("max_attempts", "max_native_calls", "max_total_tokens", "max_run_seconds")}
-        expected_frozen = {**project.frozen(), "seed": tree_hash(project.seed) if project.seed else None,
-                           "limits": digest(configured_limits)}
+        expected_frozen = self.expected_frozen(project, configured_limits)
         if limits != configured_limits:
             raise LocalError("Recorded budgets differ from the frozen controller limits.")
         if state.get("frozen") != expected_frozen or project["memory"]["enabled"] is not True:
@@ -502,9 +627,10 @@ class Worker:
         if (state.get("baseline") != {"matrix": matrix, "evidence_sha": digest(baseline)}
                 or {r.get("id"): r.get("milestone") for r in rows} != matrix
                 or len(rows) != len(matrix)
-                or any(r.get("status", "pass") != "pass" for r in rows)):
+                or any(r.get("status", "pass") != "pass" for r in rows if r.get("id") not in allowed)):
             raise LocalError("Acceptance test identities differ from the frozen baseline.")
-        self.learning_evidence(directory, state, milestones, require_all=stage == "Wordfreq")
+        self.learning_evidence(directory, state, tuple(m for m in milestones if job_status == "completed" or m != stage),
+                               require_all=stage == "Wordfreq")
         if stage == "Wordfreq":
             expected = {}
             for file in sorted(project.tests.glob("test_m*.py")):
@@ -519,14 +645,15 @@ class Worker:
             if state.get("workspace_sha") != tree_hash(directory / "product"):
                 raise LocalError("Wordfreq product differs from its verified tree.")
         else:
-            self.helper.verify_previous(directory, stage)
-            self.helper._all_pass(final, stage)
+            # An earlier batch's frozen helper predates technical debt: only pass the extra argument when debt is in play.
+            self.helper.verify_previous(directory, stage, *([{"ids": sorted(allowed), "job_status": job_status}] if debt else []))
+            self.helper._all_pass(final, stage, *([allowed] if debt else []))
         if visual:
             self.visual_evidence(work, stage, controller, binding["model"])
             gate = load(work / (stage + "-gate.json"))
             capture = load(work / (stage + "-vision-capture/manifest.json"))
             review = load(work / (stage + "-vision-review/aggregate.json"))
-            if (gate.get("status") != "accepted" or review.get("passed") is not True
+            if (gate.get("status") != ("accepted_with_debt" if failing else "accepted") or review.get("passed") is not True
                     or review.get("generation_state_uncertain") is not False
                     or review.get("negative_control_passed") is not True or review.get("review_calls") != 5
                     or gate.get("visual_sha256") != sha(work / (stage + "-vision-review/aggregate.json"))
@@ -534,8 +661,30 @@ class Worker:
                     or review.get("workspace_sha256") != capture.get("workspace_sha256")
                     or capture.get("workspace_sha256") != self.helper.browser_tree_hash(directory / "product")):
                 raise LocalError("Complete unchanged visual evidence is required for promotion.")
-        return {"status": "accepted", "stage": stage, "passed": len(rows), "total": len(rows),
-                "work": str(work), "summary_sha256": sha(directory / "summary.json")}
+        outcome = {"status": "accepted_with_debt" if failing else "accepted", "stage": stage,
+                   "passed": len(rows) - len(failing), "total": len(rows),
+                   "work": str(work), "summary_sha256": sha(directory / "summary.json")}
+        if failing:
+            outcome["debt"] = self.debt_record(work, stage, summary, failing, debt)
+        return outcome
+
+    def debt_record(self, work, stage, summary, failing, debt):
+        """Re-derive the stage's debt from its own evidence and refuse any record that claims more than the policy allows."""
+        carried = sorted(debt.get("carried", ()))
+        if not set(carried) <= set(debt["ids"]):
+            raise LocalError("Carried technical debt is not part of the allowed set.")
+        if debt["job_status"] == "completed":
+            if debt.get("opened") or debt.get("basis") or not set(failing) <= set(carried):
+                raise LocalError("A completed stage may only keep the debt it inherited.")
+            record = {"ids": failing, "opened": [], "carried": failing}
+        else:
+            prior = self.verified_basis(work, stage, debt.get("basis"))
+            record, why = debt_policy.propose(stage, STAGES, summary, carried, prior, self.debt_limits())
+            if record is None or record["ids"] != failing:
+                raise LocalError(f"Technical debt is not justified by the stage evidence ({why or 'ids differ'}).")
+            if sorted(debt["ids"]) != failing or sorted(debt.get("opened", ())) != record["opened"]:
+                raise LocalError("Recorded technical debt differs from the stage evidence.")
+        return {**record, "basis": debt.get("basis", []), "job_status": debt["job_status"]}
 
     def visual_evidence(self, work, stage, controller, model_label, *, allow_rejection=False):
         from llmstack.tools import check_spark_capture as capture
@@ -773,14 +922,17 @@ class Worker:
                                     "pre_stop_status": sha(status_path), "relay_state": sha(relay_path)},
                 "scope": "Failed readiness only; no role or acceptance evidence was created."}
 
-    def run_job(self, model, stage, previous=None, round_=1, hints=(), seed_from=None):
+    def run_job(self, model, stage, previous=None, round_=1, hints=(), seed_from=None, seed_source=None, *,
+                inherited=None, prior=()):
+        """inherited: the previous stage's debt record; prior: this stage's earlier failed rounds (technical-debt basis)."""
         check_container(self.plan["container"])
-        name, work, controller, fixture, host, frozen = self.setup(model, stage, previous, round_, hints, seed_from)
+        name, work, controller, fixture, host, frozen = self.setup(model, stage, previous, round_, hints, seed_from, seed_source,
+                                                                   **({"inherited": inherited} if inherited else {}))
         self.result["last_stage"] = {"model": model["label"], "stage": stage, "round": round_, "work": str(work)}
         self.save()
         expected, pinned = model["native_preflight"]["settings"], model["native_preflight"]["identity"]
         relay = serve = None
-        shutdown_settled = False
+        shutdown_settled = loop_started = False
         env = {"PYTHONPATH": str(controller)}
         def verify_frozen():
             self.frozen()
@@ -817,6 +969,7 @@ class Worker:
                     raise LocalError("Managed startup deadline exceeded.")
                 time.sleep(2)
             # Blocking child: all repair attempts and verification belong to Kowalski.
+            loop_started = True
             code = self.command(self.docker(name, "/usr/local/bin/python", "-m", "llmstack", "loop"),
                                 log=work / "loop-console.json", check=False)
             write_json(work / "loop-exit.json", {"returncode": code})
@@ -836,9 +989,18 @@ class Worker:
             native_guard(self.root, model["host_model"], expected, pinned)
             shutdown_settled = True
             if code:
-                return {"status": "failed", "stage": stage, "work": str(work), "returncode": code,
-                        "summary": summary}
-            accepted = self.accepted(work, stage)
+                found, why = None, None
+                if debt_policy.enabled(self.plan.get("debt")):
+                    found, why = debt_policy.propose(stage, STAGES, summary, (inherited or {}).get("ids", ()), list(prior),
+                                                     self.debt_limits())
+                if found is None:
+                    return {"status": "failed", "stage": stage, "work": str(work), "returncode": code, "summary": summary,
+                            **({"debt_refused": why} if debt_policy.enabled(self.plan.get("debt")) else {})}
+                carrying = {**found, "basis": list(prior)[-(debt_policy.CONSTANT_ROUNDS - 1):], "job_status": "escalated"}
+            else:
+                carrying = ({"ids": inherited["ids"], "carried": inherited["ids"], "opened": [], "basis": [],
+                             "job_status": "completed"} if inherited else None)
+            accepted = self.accepted(work, stage, debt=carrying)
             self.retire(relay, host); relay = None
             if stage != "Wordfreq":
                 self.command(self.docker(name, "node", f"/work/controller-{name}/capture-vision.mjs",
@@ -857,23 +1019,25 @@ class Worker:
                         or capture["workspace_sha256"] != self.helper.browser_tree_hash(work / stage / "product")):
                     raise LocalError("Visual exit or captured product differs from the completed review.")
                 verify_frozen()
-                outcome = {**accepted, "status": "accepted" if passed else "failed",
+                outcome = {**accepted, "status": accepted["status"] if passed else "failed",
                            "visual_sha256": sha(work / (stage + "-vision-review/aggregate.json")),
                            "capture_sha256": sha(work / (stage + "-vision-capture/manifest.json"))}
                 if not passed:
+                    outcome.pop("debt", None)
                     outcome.update(reason="conclusive_visual_rejection", returncode=visual_code)
                 write_json(work / (stage + "-gate.json"), outcome)
                 if not passed:
                     return outcome
-                self.accepted(work, stage, visual=True)
+                self.accepted(work, stage, visual=True, debt=carrying)
             verify_frozen()
             native_guard(self.root, model["host_model"], expected, pinned)
             return accepted
         finally:
             state_path = host / "relay-state.json"
             idle = state_path.exists() and load(state_path).get("status") == "idle"
-            # A relay that never carried a native operation holds no state worth keeping; free its port.
-            unused = idle and not load(state_path).get("last_completed_operation_id")
+            # A start-up failure before the managed loop began leaves a relay that never carried a native operation;
+            # free its port. After the loop started, unsettled services are always preserved.
+            unused = idle and not loop_started and not load(state_path).get("last_completed_operation_id")
             if (shutdown_settled or unused) and relay is not None and relay.poll() is None and idle:
                 self.retire(relay, host)
             # Failed settlement preserves both services and evidence. An idle relay
@@ -988,73 +1152,215 @@ class Worker:
         return [f"Round {round_} stopped with {len(results) - len(failing)} of {len(results)} checks passing. Still failing: {listed or 'unknown'}. "
                 "Check that every module is loaded by index.html and called by the game loop before debugging its internals."]
 
-    def best_failed_seed(self, outcome):
-        """Best product snapshot of a failed loop round, or None. A visual rejection is never reseeded: its tests
-        already pass, so the next round would accept it with no attempt and be rejected again."""
+    def round_seed_mode(self):
+        return ROUND_SEED_MODES[self.plan.get("round_seed", "predecessor")]
+
+    def _host_path(self, container_path):
+        return self.root / "work" / Path(container_path).relative_to("/work")
+
+    def checkpoint_candidate(self, outcome, require_progress=True):
+        """(candidate, None) for the best checkpoint of a failed loop round, or (None, why it cannot seed a round).
+
+        Every check is independent: the evidence digest, the snapshot tree hash, no failing row of an earlier
+        milestone, and measurable progress over the predecessor's initial verification. A visual rejection is never
+        reseeded: its tests already pass, so the next round would accept it with no attempt and be rejected again.
+
+        require_progress=False (a resumed batch) also accepts a round that began from an earlier checkpoint and could not
+        improve on it: that checkpoint is still the best product there is, and the integrity checks are unchanged."""
+        from llmstack.three_loop.reference.util import digest, tree_hash
         work, stage = Path(outcome["work"]), outcome["stage"]
-        if stage == "Wordfreq" or outcome.get("reason") == "conclusive_visual_rejection":
-            return None
+        if stage == "Wordfreq":
+            return None, "wordfreq_is_not_reseeded"
+        if outcome.get("reason") == "conclusive_visual_rejection":
+            return None, "visual_rejection_has_no_failing_tests"
         try:
             step = load(work / stage / "state.json")["steps"][stage]
-            snapshot = self.root / "work" / Path(step["best_snapshot"]).relative_to("/work")
-            from llmstack.three_loop.reference.util import tree_hash
-            if (step["best_passed"] >= step["total"] or not snapshot.is_dir()
-                    or tree_hash(snapshot) != step["best_workspace_sha"]):
-                return None
-            return {"snapshot": snapshot, "passed": step["best_passed"], "total": step["total"]}
+            try:
+                evidence = json.loads(self._host_path(step["best_evidence"]).read_text())
+            except (OSError, ValueError):
+                return None, "evidence_hash_mismatch"
+            snapshot = self._host_path(step["best_snapshot"])
+            if digest(evidence) != step["best_evidence_sha"]:
+                return None, "evidence_hash_mismatch"
+            if not snapshot.is_dir() or tree_hash(snapshot) != step["best_workspace_sha"]:
+                return None, "snapshot_hash_mismatch"
+            # Debt this job inherited (2.14) is expected to keep failing; any other earlier-milestone failure is a regression.
+            try:
+                inherited = set((load(work / "frozen-inputs.json").get("debt_inherited") or {}).get("ids") or ())
+            except (OSError, ValueError, LocalError):
+                inherited = set()
+            if any(row.get("milestone") != stage and row.get("id") not in inherited for row in step["best_failing"]):
+                return None, "earlier_milestone_failure"
+            if step["best_passed"] >= step["total"]:
+                return None, "nothing_left_to_fix"
+            initial = json.loads((work / stage / "episodes" / stage / "initial_verify.json").read_text())
+            if require_progress and step["best_passed"] <= sum(1 for row in initial["results"] if row["pass"]):
+                return None, "no_progress_over_predecessor"
+            return {"snapshot": snapshot, "passed": step["best_passed"], "total": step["total"],
+                    "snapshot_sha": step["best_workspace_sha"], "evidence_sha": step["best_evidence_sha"]}, None
         except (OSError, KeyError, ValueError, TypeError):
+            return None, "checkpoint_state_unreadable"
+
+    def best_failed_seed(self, outcome, require_progress=True):
+        return self.checkpoint_candidate(outcome, require_progress)[0]
+
+    def job_metrics(self, outcome, stage):
+        """Measurement only (never read back by the runner); None when the job left no evidence on disk."""
+        work = Path(outcome["work"])
+        if not (work / stage / "state.json").is_file() and not (work / stage / "summary.json").is_file():
+            return None
+        try:
+            binding = load(work / "frozen-inputs.json") if (work / "frozen-inputs.json").is_file() else {}
+            return run_metrics.stage_metrics(work, stage, round_seed=self.plan.get("round_seed"),
+                                             l3_seed=(binding.get("l3_seed") or {}).get("version"),
+                                             controller_revision=CONTROLLER_REVISION)
+        except (OSError, ValueError, KeyError, TypeError, LocalError):
             return None
 
-    def run_with_recovery(self, model, stage, previous=None, initial_best=None):
+    def promote_job(self, model, stage, round_, outcome):
+        """Promote lessons a finished job adopted itself to the cross-run L3 library (never for blocked outcomes)."""
+        if self.plan.get("l3_carry") is not True:
+            return None
+        work = Path(outcome["work"])
+        try:
+            summary = load(work / stage / "summary.json")
+        except (OSError, ValueError, LocalError):
+            return None
+        reason = str(summary.get("reason") or "")
+        # A debt stage that completed (inherited debt only) adopted its lessons through the full pipeline; one that
+        # escalated (opened debt) only has failure observations.
+        accepted = outcome["status"] == "accepted" or (outcome["status"] == "accepted_with_debt"
+                                                       and summary.get("status") == "completed")
+        failed_kind = outcome.get("reason") == "conclusive_visual_rejection" or reason.split(":")[-1] in (
+            "stagnation", "attempt_budget_exhausted", "turn_budget_no_edits")
+        if not accepted and not failed_kind:
+            return None
+        memory = summary.get("memory") or {}
+        seed = memory.get("seed") or {}
+        candidate = None
+        learned = memory.get("failure_learning") or {}
+        if not accepted and learned.get("status") == "accepted":
+            candidate = learned.get("candidate_store")
+        elif memory.get("store") and memory["store"] not in seed.get("stores", []):
+            candidate = memory["store"]
+        if not candidate:
+            return None
+        store = self.root / "work" / Path(candidate).relative_to("/work")
+        project = load(self.root / "fixtures" / work.name / stage / "threeloop.json")["project"]
+        entry = self.library.promote(project, model["label"], store, batch=self.plan["name"], job=work.name, stage=stage,
+                                     round=round_, gate="accepted" if accepted else "failed_round",
+                                     controller_revision=CONTROLLER_REVISION, parent_version=seed.get("version") or None)
+        self.result.setdefault("l3", []).append({k: entry[k] for k in ("version", "gate", "stage", "round", "store_sha")})
+        self.save()
+        return entry
+
+    def debt_round(self, outcome, stage, round_):
+        """What a failed loop round contributes to a technical-debt basis (None when it cannot)."""
+        summary = outcome.get("summary") or {}
+        failing = debt_policy.failing_ids(summary.get("final_verification"))
+        if summary.get("status") != "escalated" or not failing:
+            return None
+        return {"round": round_, "work": outcome["work"], "failing": failing,
+                "summary_sha256": sha(Path(outcome["work"]) / stage / "summary.json")}
+
+    def run_with_recovery(self, model, stage, previous=None, initial_best=None, inherited=None):
         """A failed stage (stagnation or a visual rejection) is retried as a fresh round up to plan.max_rounds.
 
-        Infrastructure or uncertain-native-state errors are not failures of the work and still stop the batch."""
-        rounds, hints, best = [], [], initial_best
+        With plan.debt, a stage whose failing criteria stay the same across consecutive rounds may close as
+        accepted_with_debt (see llmstack.three_loop.debt). Infrastructure or uncertain-native-state errors are not
+        failures of the work and still stop the batch."""
+        rounds, hints, best, fallback, basis = [], [], initial_best, None, []
         for round_ in range(1, self.plan.get("max_rounds", 1) + 1):
             # An explicit resume seeds the first round; later rounds follow round_seed.
-            seeded = best if (self.plan.get("round_seed", "fresh") == "best" or (round_ == 1 and initial_best)) else None
+            seeded = best if ((self.round_seed_mode() == "best_checkpoint" and round_ > 1)
+                              or (round_ == 1 and initial_best)) else None
+            if seeded:
+                seed_source = {"kind": "best_checkpoint", "round": seeded["round"], "snapshot_sha": seeded["snapshot_sha"],
+                               "evidence_sha": seeded["evidence_sha"], "fallback_reason": None}
+            elif "round_seed" in self.plan:
+                seed_source = {"kind": "predecessor", "round": None, "snapshot_sha": None, "evidence_sha": None,
+                               "fallback_reason": fallback if round_ > 1 and self.round_seed_mode() == "best_checkpoint" else None}
+            else:
+                seed_source = None
             origin = (f"round {seeded['round']}" if isinstance(seeded["round"], int) else seeded["round"]) if seeded else ""
             round_hints = hints + ([f"This round starts from the best product of {origin} "
                                     f"({seeded['passed']} of {seeded['total']} checks passing). Treat the existing code as your starting "
                                     "point: read it before editing, keep passing checks passing, and make small, separate edits."]
                                    if seeded else [])
-            outcome = self.run_job(model, stage, previous, round_, round_hints, seeded["snapshot"] if seeded else None)
-            if outcome["status"] == "accepted":
+            outcome = self.run_job(model, stage, previous, round_, round_hints, seeded["snapshot"] if seeded else None,
+                                   seed_source, **({"inherited": inherited, "prior": list(basis)}
+                                                   if debt_policy.enabled(self.plan.get("debt")) else {}))
+            self.promote_job(model, stage, round_, outcome)
+            metrics = self.job_metrics(outcome, stage)
+            if metrics is not None:
+                # Kept beside, not inside, the outcome: outcomes are compared with the gate evidence on disk.
+                self.result.setdefault("metrics", {})[Path(outcome["work"]).name] = metrics
+                self.save()
+            if outcome["status"] in ACCEPTED:
                 return {**outcome, "recovered_after": rounds} if rounds else outcome
+            entry = self.debt_round(outcome, stage, round_) if debt_policy.enabled(self.plan.get("debt")) else None
+            basis = basis + [entry] if entry else []
             rounds.append({"round": round_, "status": outcome["status"], "reason": outcome.get("reason"),
                            "work": outcome["work"],
                            "seeded_from": origin or None})
-            candidate = self.best_failed_seed(outcome)
+            candidate, reason = self.checkpoint_candidate(outcome)
             if candidate and (best is None or candidate["passed"] >= best["passed"]):
                 best = {**candidate, "round": round_}
+            if best is None:
+                fallback = reason or "no_failed_round_checkpoint"
             hints = (hints + self.failure_hints(outcome, round_))[-2:]
             self.result.setdefault("recovery", []).append({"model": model["label"], "stage": stage, **rounds[-1]})
             self.save()
-        return {**outcome, "rounds": rounds}
+        return {**outcome, "rounds": rounds} if len(rounds) > 1 else outcome
 
     def resume_state(self, model):
         """Re-verify the accepted stages of the resumed batch and find the best failed product of its first failed stage."""
         label, earlier = model["label"], self.resumed_worker()
         batch = self.plan["resume_from"]["batch"]
         rows = load(earlier.batch / "result.json").get("spark", {}).get(label, [])
-        done, failed = [], None
+        done, failed, open_ids = [], None, set()
         for row in rows:
-            if row.get("status") != "accepted":
+            if row.get("status") not in ACCEPTED:
                 failed = row
                 break
             work = Path(row["work"])
-            outcome = earlier.accepted(work, row["stage"], visual=True)
+            record = row.get("debt")
+            if (row["status"] == "accepted_with_debt") != (record is not None) or (
+                    record is not None and not set(record.get("carried", ())) <= open_ids):
+                raise LocalError("Resumed stage debt does not follow from the previous stage.")
+            # A stage this batch itself reused from an older batch is re-verified against that older batch's frozen evidence.
+            origin = row.get("reused_from") or batch
+            owner = earlier if origin == batch else self.lineage_worker(origin)
+            outcome = owner.accepted(work, row["stage"], visual=True, debt=record)
+            open_ids = set((outcome.get("debt") or {}).get("ids", ()))
             if outcome["work"] != row["work"]:
                 raise LocalError("Resumed stage evidence points to a different product.")
-            done.append({**outcome, "reused_from": batch})
+            self.__dict__.setdefault("_lineage_batches", set()).add(origin)
+            done.append({**outcome, "reused_from": origin})
         if [o["stage"] for o in done] != list(STAGES[:len(done)]):
             raise LocalError("The resumed batch has no accepted Spark stage prefix to build on.")
+        if failed is None and len(done) < len(STAGES):
+            # The batch stopped (blocked) before recording the failed stage's own row; the rounds it did finish are still
+            # recorded one by one under "recovery", each only after its job had settled.
+            earlier_result = load(earlier.batch / "result.json")
+            recorded = sorted((e for e in earlier_result.get("recovery", [])
+                               if e.get("model") == label and e.get("stage") == STAGES[len(done)]),
+                              key=lambda e: e.get("round", 0))
+            # A round that was running when the batch stopped is not in "recovery"; its best checkpoint is still a product on
+            # disk and checkpoint_candidate() re-checks its evidence and tree hash. Nothing of that job is replayed.
+            interrupted = earlier_result.get("last_stage") or {}
+            if (interrupted.get("model") == label and interrupted.get("stage") == STAGES[len(done)]
+                    and interrupted.get("work") and all(e.get("work") != interrupted["work"] for e in recorded)):
+                recorded.append({"round": interrupted.get("round", len(recorded) + 1), "work": interrupted["work"], "reason": None})
+            if recorded:
+                failed = {"stage": STAGES[len(done)], "work": recorded[-1]["work"],
+                          "rounds": [{"work": e["work"], "reason": e.get("reason")} for e in recorded]}
         best, records = None, []
         if failed:
             records = failed.get("rounds") or [{"work": failed["work"], "reason": failed.get("reason")}]
         for number, record in enumerate(records, 1):
             candidate = self.best_failed_seed({"status": "failed", "stage": failed["stage"], "work": record["work"],
-                                               "reason": record.get("reason")})
+                                               "reason": record.get("reason")}, require_progress=False)
             if candidate and (best is None or candidate["passed"] >= best["passed"]):
                 best = {**candidate, "round": f"{batch} round {number}"}
         return done, best
@@ -1076,26 +1382,29 @@ class Worker:
                 self.result.update(status="smoke_failed", reason="Spark blocked until every selected Wordfreq run passes")
                 return 2
             for model in self.plan["models"]:
-                previous, initial_best = None, None
+                previous, initial_best, inherited = None, None, None
                 stages = self.result["spark"][model["label"]] = []
                 if self.plan.get("resume_from"):
                     done, initial_best = self.resume_state(model)
                     stages.extend(done)
                     if done:
-                        previous = Path(done[-1]["work"])
+                        previous, inherited = Path(done[-1]["work"]), done[-1].get("debt")
                     self.save()
                 for stage in STAGES[len(stages):]:
-                    outcome = self.run_with_recovery(model, stage, previous, initial_best)
+                    outcome = self.run_with_recovery(model, stage, previous, initial_best,
+                                                     **({"inherited": inherited} if inherited else {}))
                     initial_best = None
                     stages.append(outcome)
                     self.save()
-                    if outcome["status"] != "accepted":
+                    if outcome["status"] not in ACCEPTED:
                         break
-                    previous = Path(outcome["work"])
-            complete = all(len(rows) == 6 and all(r["status"] == "accepted" for r in rows)
+                    previous, inherited = Path(outcome["work"]), outcome.get("debt")
+            complete = all(len(rows) == 6 and all(r["status"] in ACCEPTED for r in rows)
                            for rows in self.result["spark"].values())
-            self.result["status"] = "completed" if complete else "bounded_failure"
-            return 0 if complete else 2
+            # Debt still open at the end is never reported as a plain success.
+            owing = complete and any(rows[-1]["status"] == "accepted_with_debt" for rows in self.result["spark"].values())
+            self.result["status"] = ("completed_with_debt" if owing else "completed") if complete else "bounded_failure"
+            return 0 if complete and not owing else 3 if owing else 2
         except Exception as exc:
             self.result.update(status="blocked", error_type=type(exc).__name__, error=str(exc))
             return 2

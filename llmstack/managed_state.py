@@ -10,6 +10,9 @@ from .native_metrics import mapping, nonnegative_int, finite_number
 from .m4.common import append_json, now, write_json
 
 
+CONTROLLER_REVISION = '2.15-work-item-rotation'
+
+
 def runtime_configuration(cfg):
     """Immutable policy evidence from the configuration this process started with."""
     from .generation_policy import reasoning_policy, sampler_defaults
@@ -51,7 +54,7 @@ class SessionState:
         except psutil.Error:
             manager_born = None
         self.data = {
-            'schema_version': 2, 'controller_revision': '2.12-loop-lifecycle', 'session_id': session_id, 'model': cfg['active_model'],
+            'schema_version': 2, 'controller_revision': CONTROLLER_REVISION, 'session_id': session_id, 'model': cfg['active_model'],
             'config_path': cfg['_path'], 'config_sha256': cfg['_config_sha256'],
             'manager_pid': os.getpid(), 'manager_create_time': manager_born, 'pid': os.getpid(), 'backend_pid': None,
             'backend': cfg['models'][cfg['active_model']]['type'],

@@ -25,12 +25,12 @@ def offline(monkeypatch):
     def forbidden(*args, **kwargs):
         pytest.fail("Offline runner test attempted external execution")
     monkeypatch.setattr(runner, "native_guard", forbidden)
+    monkeypatch.setattr(runner, "check_container", lambda name: None)
     monkeypatch.setattr(runner.subprocess, "Popen", forbidden)
     monkeypatch.setattr(runner.subprocess, "run", forbidden)
 
 
-@pytest.fixture
-def prepared(tmp_path, monkeypatch):
+def make_prepared(tmp_path, monkeypatch, **plan_extra):
     root, source = tmp_path / "run", tmp_path / "source"
     for folder in ("work", "fixtures", "state"):
         (root / folder).mkdir(parents=True)
@@ -59,13 +59,19 @@ def prepared(tmp_path, monkeypatch):
         cfg["workflow"] = {"startup": "serve"}
         models.append({"label": label, "host_model": {"api_model": model_id}, "config": cfg})
     plan = {"name": "offline-test", "root": str(root), "source": str(source),
-            "python": sys.executable, "recorder": str(recorder), "container": "offline", "models": models}
+            "python": sys.executable, "recorder": str(recorder), "container": "offline", "models": models,
+            **plan_extra}
     plan_path = tmp_path / "plan.json"
     write_json(plan_path, plan)
     monkeypatch.setattr(runner, "native_guard", lambda *a, **k: {
         "identity": dict(IDENTITY), "settings": {"test": True}, "settings_proof": {}, "memory": {}, "version": "fixture"})
     manifest = runner.prepare(plan_path)
     return runner.Worker(manifest), plan, plan_path
+
+
+@pytest.fixture
+def prepared(tmp_path, monkeypatch):
+    return make_prepared(tmp_path, monkeypatch)
 
 
 def fake_outcome(worker, model, stage, status="accepted"):
@@ -77,7 +83,7 @@ def fake_outcome(worker, model, stage, status="accepted"):
 def test_both_smoke_runs_precede_any_spark(prepared, monkeypatch, failed):
     worker, _, _ = prepared
     calls = []
-    def run_job(model, stage, previous=None):
+    def run_job(model, stage, previous=None, *_):
         calls.append((model["label"], stage, previous))
         return fake_outcome(worker, model, stage,
                             "failed" if stage == "Wordfreq" and model["label"] == failed else "accepted")
@@ -100,7 +106,7 @@ def test_both_smoke_runs_precede_any_spark(prepared, monkeypatch, failed):
 def test_spark_failure_stops_only_its_series_without_replay(prepared, monkeypatch):
     worker, _, _ = prepared
     calls = []
-    def run_job(model, stage, previous=None):
+    def run_job(model, stage, previous=None, *_):
         calls.append((model["label"], stage))
         status = "failed" if (model["label"], stage) == ("qwen36", "M2") else "accepted"
         return fake_outcome(worker, model, stage, status)
@@ -115,7 +121,7 @@ def test_spark_failure_stops_only_its_series_without_replay(prepared, monkeypatc
 def test_uncertainty_stops_entire_batch(prepared, monkeypatch):
     worker, _, _ = prepared
     calls = []
-    def uncertain(model, stage, previous=None):
+    def uncertain(model, stage, previous=None, *_):
         calls.append((model["label"], stage))
         raise LocalError("Unsettled native work")
     monkeypatch.setattr(worker, "run_job", uncertain)
@@ -231,9 +237,9 @@ def test_m1_is_independent_documentation_seed_and_bounded_config(prepared, label
     config = runner.load(controller / "llmstack_config.json")
     assert config["claude"]["max_turns"] == 12
     assert config["workflow"]["three_loop"]["max_attempts"] == 8
-    assert config["workflow"]["three_loop"]["max_native_calls"] == 180
-    assert config["workflow"]["three_loop"]["max_total_tokens"] == 6000000
-    assert config["workflow"]["three_loop"]["max_run_seconds"] == 3600
+    assert config["workflow"]["three_loop"]["max_native_calls"] == 400
+    assert config["workflow"]["three_loop"]["max_total_tokens"] == 12000000
+    assert config["workflow"]["three_loop"]["max_run_seconds"] == 14400
     assert config["session"]["context_tokens"] == 49152
     assert config["resources"]["target_ram_gib"] == 64
     with pytest.raises(LocalError, match="already exists"):
@@ -274,8 +280,8 @@ def test_spark_prompt_output_limit_matches_validated_common_policy(prepared, lab
     assert runner.sha(fixture / "spec/SPEC.md") == preparation["source_stage"]["spec_sha256"]
     assert project["budget"]["max_attempts_per_milestone"] == 8
     assert common["claude_max_turns"] == 12
-    assert common["workflow"]["three_loop"]["max_native_calls"] == 180
-    assert common["workflow"]["three_loop"]["max_total_tokens"] == 6000000
+    assert common["workflow"]["three_loop"]["max_native_calls"] == 400
+    assert common["workflow"]["three_loop"]["max_total_tokens"] == 12000000
     worker.frozen()
 
 
@@ -884,7 +890,7 @@ def test_visual_rejection_stops_only_its_model_after_both_smoke_gates(prepared, 
         "status": "accepted", "stage": "M1", "work": str(work), "passed": 12, "total": 12})
     monkeypatch.setattr(worker.helper, "browser_tree_hash", lambda *a: "b" * 64 if fault == "wrong_product" else "a" * 64)
     actual_run_job, visited = worker.run_job, []
-    def run_job(model, stage, previous=None):
+    def run_job(model, stage, previous=None, *_):
         visited.append((model["label"], stage))
         if (model["label"], stage) == ("qwen36", "M1"):
             return actual_run_job(model, stage, previous)
