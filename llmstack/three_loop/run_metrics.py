@@ -81,29 +81,33 @@ def failure_class(rows, stage: str) -> str | None:
     return "logic"
 
 
-def attempt_dirs(job_dir, stage: str) -> list[Path]:
-    root = Path(job_dir) / stage / "episodes" / stage
+def attempt_dirs(job_dir, stage: str, milestone: str | None = None) -> list[Path]:
+    root = Path(job_dir) / stage / "episodes" / (milestone or stage)
     return sorted(p for p in root.glob("attempt_*") if p.is_dir()) if root.is_dir() else []
 
 
-def stage_metrics(job_dir, stage: str, *, round_seed=None, l3_seed=None, controller_revision=None) -> dict:
-    """Per-stage-run metrics from one finished job directory (work/<job>/)."""
+def stage_metrics(job_dir, stage: str, *, round_seed=None, l3_seed=None, controller_revision=None, milestone=None) -> dict:
+    """Per-stage-run metrics from one finished job directory (work/<job>/).
+
+    stage names the run directory; milestone (the project profile, where one job covers every milestone) names the
+    milestone whose attempts are measured and defaults to the stage."""
     job_dir = Path(job_dir)
+    milestone = milestone or stage
     state = _json(job_dir / stage / "state.json") or {}
     summary = _json(job_dir / stage / "summary.json") or {}
-    step = (state.get("steps") or {}).get(stage) or (summary.get("milestones") or {}).get(stage) or {}
+    step = (state.get("steps") or {}).get(milestone) or (summary.get("milestones") or {}).get(milestone) or {}
     history = step.get("history") or []
     stops = {"turns": 0, "context": 0, "completed": 0, "other": 0}
     tools = {key: 0 for key in TOOL_KEYS.values()}
     classes, passes = [], []
-    for index, attempt in enumerate(attempt_dirs(job_dir, stage)):
+    for index, attempt in enumerate(attempt_dirs(job_dir, stage, milestone)):
         kind = stop_kind(_json(attempt / "executor.json"))
         if kind:
             stops[kind] += 1
         for key, value in tool_counts(attempt).items():
             tools[key] += value
         verify = _json(attempt / "verify.json")
-        classes.append(failure_class(verify.get("results") if verify else None, stage))
+        classes.append(failure_class(verify.get("results") if verify else None, milestone))
     for entry in history:
         passes.append(entry.get("passed"))
     first = history[0] if history else None
@@ -113,8 +117,8 @@ def stage_metrics(job_dir, stage: str, *, round_seed=None, l3_seed=None, control
                    if step.get("status") == "accepted" else None)
     return {
         "first_attempt": {"passed": first.get("passed"), "total": first.get("total"),
-                          "stop": stop_kind(_json(attempt_dirs(job_dir, stage)[0] / "executor.json"))
-                          if attempt_dirs(job_dir, stage) else None} if first else None,
+                          "stop": stop_kind(_json(attempt_dirs(job_dir, stage, milestone)[0] / "executor.json"))
+                          if attempt_dirs(job_dir, stage, milestone) else None} if first else None,
         "attempts": step.get("attempts"), "accepted_at": accepted_at, "pass_history": passes,
         "best_passed": step.get("best_passed"), "total": step.get("total"),
         "stops": stops, "tools": tools,

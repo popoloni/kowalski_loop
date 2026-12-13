@@ -105,7 +105,7 @@ def test_result_json_gets_metrics_for_every_job_with_evidence(tmp_path, monkeypa
     worker.run_with_recovery(worker.plan["models"][1], "M3", None)
     saved = json.loads((worker.batch / "result.json").read_text())
     metrics = saved["metrics"][job.name]
-    assert metrics["round_seed"] == "best_checkpoint" and metrics["controller_revision"] == "2.15-work-item-rotation"
+    assert metrics["round_seed"] == "best_checkpoint" and metrics["controller_revision"] == "2.16-generic-batch"
     assert metrics["stops"]["turns"] == 1
 
 

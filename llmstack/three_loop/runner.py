@@ -103,7 +103,9 @@ def run_managed(cfg):
                 'workflow_engine': 'three_loop', 'model': cfg['active_model'],
                 'session_id': cfg['_expected_session_id'], 'config_sha256': cfg['_config_sha256'],
                 'context_tokens': cfg['context_tokens'], 'output_tokens': cfg['output_tokens'],
-                'resources': cfg['resources'], 'native_identity': native.get('host_backend_identity'),
+                'resources': cfg['resources'], 'native_identity': native.get('host_backend_identity') or (
+                    {'pid': native.get('backend_pid'), 'create_time': native.get('backend_create_time')}
+                    if native.get('backend_ownership') == 'external' and native.get('backend_pid') else None),
                 'tools': cfg['claude_tools'], 'learning_transport': 'managed gateway text calls',
                 'coding_transport': 'restricted Claude CLI through managed gateway',
                 'cloud_fallback': False, 'project_config': str(project.path), 'limits': limits})

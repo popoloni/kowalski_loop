@@ -416,6 +416,10 @@ def openai_to_anthropic(response: dict, *, alias: str, allowed_tools: set[str], 
     content = []
     thought = message.get('reasoning_content')
     if message.get('reasoning') or message.get('thinking'):
+        # Only reasoning_content is a supported representation. Without thinking, any reasoning field is the same
+        # unexpected-reasoning failure (and is classified before the representation is judged).
+        if not reasoning_enabled:
+            raise LocalError('Unexpected reasoning in the non-thinking baseline; inspect the backend template.', 502)
         raise LocalError('Unsupported native reasoning representation; no reasoning was discarded.', 502)
     if thought is not None:
         if not isinstance(thought, str):

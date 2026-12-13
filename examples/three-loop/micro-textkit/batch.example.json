@@ -1,0 +1,22 @@
+{
+  "_note": "Copy this file, then edit root, project and model. `bin/three_loop_batch.bash discover --write-key` prints a ready model block.",
+  "root": "~/three-loop-runs/micro",
+  "project": "./threeloop.json",
+  "execution": {"backend": "local"},
+  "model": {
+    "label": "qwen4",
+    "api_model": "mlx-community--Qwen4-35B-A3B-4bit",
+    "target": "~/.cache/huggingface/hub/models--mlx-community--Qwen4-35B-A3B-4bit/snapshots/<snapshot id>",
+    "api_key_file": "~/.config/three-loop/omlx.key",
+    "base_url": "http://127.0.0.1:8000/v1",
+    "text_only": true,
+    "sampling": {"temp": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0},
+    "thinking": "on",
+    "thinking_budget_tokens": 4096,
+    "context_tokens": 65536,
+    "output_tokens": 8192,
+    "max_turns": 20
+  },
+  "headroom": {"executable": "~/headroom-env/bin/headroom"},
+  "options": {"max_rounds": 3, "debt": {"min_stage": "M2"}}
+}

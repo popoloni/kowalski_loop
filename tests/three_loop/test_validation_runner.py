@@ -484,7 +484,7 @@ def test_setup_validates_final_common_config(prepared, key, value):
 def managed_job_fixture(worker, monkeypatch, *, loop_code=2, fault=None, prepared_job=None):
     """Model the saved session, live status and both durable ledgers independently."""
     from llmstack.managed_config import digest as config_digest
-    calls, processes, retired = [], [], []
+    calls, processes, retired, cwds = [], [], [], []
     if prepared_job is not None:
         monkeypatch.setattr(worker, "setup", lambda *a, **k: prepared_job)
     def paths():
@@ -557,8 +557,10 @@ def managed_job_fixture(worker, monkeypatch, *, loop_code=2, fault=None, prepare
         if fault == "relay_uncertain":
             write_json(worker.root / ("host-state-" + work.name) / "relay-state.json",
                        {"status": "uncertain", "identity": IDENTITY})
-    def command(argv, *, log=None, check=True, background=False, env=None):
+    def command(argv, *, log=None, check=True, background=False, env=None, cwd=None):
         calls.append(tuple(str(a) for a in argv))
+        if cwd is not None:
+            cwds.append(cwd)
         work, stage, controller, session_path = paths()
         if background:
             process = Process(); processes.append(process)
@@ -570,8 +572,9 @@ def managed_job_fixture(worker, monkeypatch, *, loop_code=2, fault=None, prepare
                 write_json(session_path, {
                     "session_id": "owned-session", "manager_pid": 900, "manager_create_time": 100.0,
                     "model": cfg["active_model"], "native_api_model": cfg["models"][cfg["active_model"]]["api_model"],
-                    "config_path": f"/work/controller-{work.name}/llmstack_config.json", "config_sha256": config_digest(cfg),
+                    "config_path": worker.cpath("work", f"controller-{work.name}", "llmstack_config.json"), "config_sha256": config_digest(cfg),
                     "backend": "omlx", "backend_ownership": "external", "host_backend_identity": IDENTITY,
+                    **({"backend_pid": IDENTITY["pid"], "backend_create_time": IDENTITY["create_time"]} if worker.backend == "local" else {}),
                     "phase": "ready", "generation_state_uncertain": False, "activity": None, "in_flight": False})
             return process
         if argv[-1] == "status":
@@ -601,6 +604,8 @@ def managed_job_fixture(worker, monkeypatch, *, loop_code=2, fault=None, prepare
             raise LocalError("Unsettled native work")
         return {"identity": IDENTITY, "settings": {}}
     def retire(process, host):
+        if process is None:  # the local backend has no relay
+            return
         retired.append(process.pid)
         process.finished = True
     monkeypatch.setattr(worker, "command", command)
@@ -608,7 +613,7 @@ def managed_job_fixture(worker, monkeypatch, *, loop_code=2, fault=None, prepare
     monkeypatch.setattr(worker, "relay_ready", lambda *a: None)
     monkeypatch.setattr(worker, "retire", retire)
     monkeypatch.setattr(runner, "native_guard", guard)
-    return SimpleNamespace(calls=calls, processes=processes, retired=retired, command=command)
+    return SimpleNamespace(calls=calls, processes=processes, retired=retired, command=command, cwds=cwds)
 
 
 def test_failed_job_waits_preserves_failure_and_never_relaunches(prepared, monkeypatch):

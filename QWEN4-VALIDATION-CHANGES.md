@@ -50,3 +50,13 @@ output is charged), the session stays usable and the gateway resubmits the same 
 `completed_rejection_retry`); a second one in a row is fatal as before. Any other error object keeps its message and is still an
 unclassified failure that poisons the session.
 
+## 2.16 (controller revision 2.16-generic-batch)
+
+The batch runner is generic: `plan.profile` is `spark` (unchanged) or `project` (any threeloop.json project: one job per round covers every
+milestone; rounds, best-checkpoint seeding, resume and technical debt follow the milestone that stalled), and `plan.execution` selects the
+`docker` backend (container + host relay, the historical behaviour) or `local` (the venv's python from the frozen controller copy, host
+paths, direct oMLX, no relay). New: llmstack/tools/three_loop_batch.py and bin/three_loop_batch.bash (init, start, resume, status, doctor,
+discover, docker), docker/three-loop/Dockerfile (template), examples/three-loop/micro-textkit (with batch.example.json) and the Spark
+batch.example.json. Changed: run_three_loop_validation.py (profiles, backends, project job loop, resume_project_state, debt chain
+verification for project jobs, plan.budget), three_loop/runner.py (runtime.json records the direct listener identity), run_metrics.py
+(milestone parameter). The operator guide is LOCAL-THREE-LOOP_README.md.

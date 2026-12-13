@@ -34,13 +34,18 @@ from llmstack.three_loop import run_metrics
 REVISION = "local-three-loop-validation-v1"
 IGNORE = {"__pycache__", ".pytest_cache", ".git", "node_modules"}
 STAGES = tuple(f"M{i}" for i in range(1, 7))
+PROFILES = ("spark", "project")
+PROJECT_STAGE = "project"  # the single stage of the project profile: one job covers every milestone of the project
+BACKENDS = ("docker", "local")
+LABEL = re.compile(r"[a-z0-9][a-z0-9-]{0,30}")
 # A stage closed with technical debt (2.14, plan.debt) is "accepted_with_debt": promoted like an accepted stage, never counted as one.
 ACCEPTED = ("accepted", "accepted_with_debt")
 # plan.engine_options: optional 2.13 engine keys written into each stage's frozen threeloop.json.
 ENGINE_OPTIONS = {"attempt_digest": ("agent", bool), "symbol_index": ("agent", bool),
                   "learn_from_failures": ("memory", bool), "recheck_seed": ("memory", bool), "noop_limit": ("progress", int),
                   "rotate_work_items": ("agent", bool), "tool_aware_lessons": ("memory", bool),
-                  "embed_workspace": ("agent", bool), "embed_workspace_max_chars": ("agent", int)}
+                  "embed_workspace": ("agent", bool), "embed_workspace_max_chars": ("agent", int),
+                  "workspace_map": ("agent", bool), "embed_spec": ("agent", bool)}
 # round_seed: where a retry round starts. The original names (fresh, best) stay valid for archived plans.
 ROUND_SEED_MODES = {"fresh": "predecessor", "predecessor": "predecessor",
                     "best": "best_checkpoint", "best_checkpoint": "best_checkpoint"}
@@ -115,11 +120,21 @@ def validate_manifest(path):
 def validate_plan(plan):
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,60}", plan.get("name", "")):
         raise LocalError("Use a unique lowercase batch name, at most 61 characters.")
+    profile = plan.get("profile", "spark")
+    if profile not in PROFILES:
+        raise LocalError("profile must be spark (the Wordfreq + Spark Run 2D validation) or project (any threeloop.json project).")
     models = plan.get("models")
     labels = [m.get("label") for m in models if isinstance(m, dict)] if isinstance(models, list) else []
-    if (not labels or len(labels) != len(models) or len(set(labels)) != len(labels)
-            or not set(labels) <= {"qwen36", "qwen4"}):
+    if not labels or len(labels) != len(models) or len(set(labels)) != len(labels):
+        raise LocalError("Use each model label at most once, and at least one model.")
+    if profile == "spark" and not set(labels) <= {"qwen36", "qwen4"}:
         raise LocalError("Use each of the qwen36 and qwen4 profiles at most once, and at least one.")
+    if profile == "project" and not all(isinstance(label, str) and LABEL.fullmatch(label) for label in labels):
+        raise LocalError("Model labels are lowercase letters, digits and hyphens, at most 31 characters.")
+    execution = plan.get("execution")
+    if execution is not None and (not isinstance(execution, dict) or execution.get("backend") not in BACKENDS
+                                  or set(execution) - {"backend", "container", "container_python", "env"}):
+        raise LocalError("execution must be {backend: docker|local} with optional container, container_python and env.")
     resume = plan.get("resume_from")
     if resume is not None and (not isinstance(resume, dict) or set(resume) != {"batch"}
                                or not isinstance(resume["batch"], str)
@@ -131,6 +146,12 @@ def validate_plan(plan):
             key not in ENGINE_OPTIONS or type(value) is not ENGINE_OPTIONS[key][1] or (ENGINE_OPTIONS[key][1] is int and value <= 0)
             for key, value in options.items())):
         raise LocalError("engine_options may only set " + ", ".join(ENGINE_OPTIONS) + " with Boolean or positive integer values.")
+    budget = plan.get("budget")
+    if budget is not None:
+        limits = {"max_native_calls": 10_000, "max_total_tokens": 100_000_000, "max_run_seconds": 86_400}
+        if (not isinstance(budget, dict) or set(budget) - set(limits)
+                or any(type(value) is not int or not 1 <= value <= limits[key] for key, value in budget.items())):
+            raise LocalError("budget may set max_native_calls (<= 10000), max_total_tokens (<= 100000000) and max_run_seconds (<= 86400).")
     if "read_lines" in plan and (type(plan["read_lines"]) is not int or not 10 <= plan["read_lines"] <= 400):
         raise LocalError("read_lines must be an integer from 10 to 400.")
     if plan.get("l3_carry", False) not in (True, False):
@@ -155,8 +176,13 @@ def validate_plan(plan):
     for field in ("root", "source", "python", "recorder"):
         if not Path(plan[field]).is_absolute() or not Path(plan[field]).exists():
             raise LocalError(f"Missing absolute {field} path.")
-    if not isinstance(plan.get("container"), str) or not plan["container"]:
-        raise LocalError("An existing container is required.")
+    backend = (execution or {}).get("backend", "docker")
+    if backend == "docker" and not (isinstance(plan.get("container"), str) and plan["container"]
+                                    or isinstance((execution or {}).get("container"), str) and execution["container"]):
+        raise LocalError("The docker backend needs an existing container (plan.container or execution.container).")
+    if profile == "project":
+        validate_project_models(plan, models, backend)
+        return
     for model in models:
         cfg = model["config"]
         active = cfg["models"][cfg["active_model"]]
@@ -179,6 +205,40 @@ def validate_plan(plan):
         context = cfg.get("session", {}).get("context_tokens")
         if context not in (49152, 65536) or context != models[0]["config"]["session"]["context_tokens"]:
             raise LocalError("Models must share one explicit context of 49152 or 65536 tokens.")
+        if cfg.get("workflow", {}).get("startup", "serve") != "serve" or cfg["session"].get("auto_probe") is not False:
+            raise LocalError("The serial worker must own startup probes and the sole loop invocation.")
+
+
+def validate_project_models(plan, models, backend):
+    """Checks for the generic `project` profile: the same safety rules as the Spark validation, without its fixed model and memory policy."""
+    project = plan.get("project")
+    if (not isinstance(project, dict) or set(project) != {"config"} or not isinstance(project["config"], str)
+            or not Path(project["config"]).is_absolute() or not Path(project["config"]).is_file()):
+        raise LocalError("project must be {config: <absolute path of an existing threeloop.json>}.")
+    if plan.get("reuse_wordfreq") or plan.get("prompt_aids"):
+        raise LocalError("reuse_wordfreq and prompt_aids belong to the spark profile.")
+    for model in models:
+        cfg = model.get("config")
+        host = model.get("host_model")
+        if not isinstance(cfg, dict) or not isinstance(host, dict) or cfg.get("active_model") not in cfg.get("models", {}):
+            raise LocalError("Each model needs a managed config with its active model and a host_model.")
+        active = cfg["models"][cfg["active_model"]]
+        if not isinstance(host.get("api_model"), str) or not host["api_model"] or active.get("api_model") != host["api_model"]:
+            raise LocalError("Host and controller must use the same explicit api_model.")
+        if "api_key" in active or "api_key" in host:
+            raise LocalError("Use key-file references, never inline credentials.")
+        relay = active.get("transport") == "host-relay-v1"
+        if backend == "docker" and (not relay or host.get("transport")):
+            raise LocalError("The docker backend expects a container relay profile and a direct host model profile.")
+        if backend == "local" and (relay or active.get("transport") not in (None, "local") or host.get("transport")):
+            raise LocalError("The local backend talks to oMLX directly: use the local transport for both profiles.")
+        first = models[0]["config"]
+        turns = cfg.get("claude", {}).get("max_turns")
+        if type(turns) is not int or not 1 <= turns <= 60 or turns != first["claude"]["max_turns"]:
+            raise LocalError("Fresh conversations are capped at one shared turn limit of 1 to 60.")
+        context = cfg.get("session", {}).get("context_tokens")
+        if type(context) is not int or context < 8192 or context != first["session"]["context_tokens"]:
+            raise LocalError("Models must share one explicit context of at least 8192 tokens.")
         if cfg.get("workflow", {}).get("startup", "serve") != "serve" or cfg["session"].get("auto_probe") is not False:
             raise LocalError("The serial worker must own startup probes and the sole loop invocation.")
 
@@ -290,15 +350,22 @@ def prepare(plan_path):
     batch = root / "work" / plan["name"]
     if batch.exists():
         raise LocalError("Batch name already exists. Old evidence is never reused or reset.")
-    check_container(plan["container"])
+    if (plan.get("execution") or {}).get("backend", "docker") == "docker":
+        check_container((plan.get("execution") or {}).get("container") or plan["container"])
     observations = [native_guard(root, m["host_model"]) for m in plan["models"]]
     batch.mkdir()
     snapshot = batch / "source"
     snapshot.mkdir()
     copy_tree(source / "llmstack", snapshot / "llmstack")
-    copy_tree(source / "examples/three-loop", snapshot / "examples/three-loop")
-    # The complete config is frozen, including explicit sampling and reasoning.
     frozen = copy.deepcopy(plan)
+    if plan.get("profile", "spark") == "spark":
+        copy_tree(source / "examples/three-loop", snapshot / "examples/three-loop")
+    else:
+        # The user's project (spec, tests, seed, threeloop.json) is frozen with the controller.
+        project_config = Path(plan["project"]["config"])
+        copy_tree(project_config.parent, snapshot / "project")
+        frozen["project"] = {"config": str(snapshot / "project" / project_config.name)}
+    # The complete config is frozen, including explicit sampling and reasoning.
     frozen["source"] = str(snapshot)
     for model, observed in zip(frozen["models"], observations):
         model["native_preflight"] = observed
@@ -316,16 +383,19 @@ class Worker:
         self.batch = self.manifest_path.parent
         self.manifest = validate_manifest(self.manifest_path)
         self.plan = self.manifest["plan"]
-        self.root, self.source = Path(self.plan["root"]), Path(self.plan["source"])
+        # Resolved once: the gateway records resolved paths, and the local backend compares them with ours.
+        self.root, self.source = Path(self.plan["root"]).resolve(), Path(self.plan["source"])
         self.result = {"revision": REVISION, "controller_revision": CONTROLLER_REVISION, "status": "running",
                        "wordfreq": {}, "spark": {}, "pid": os.getpid(), "started_at": time.time(), "last_stage": None}
         first = self.plan["models"][0]["config"]
         self.result["settings"] = {"max_turns": first["claude"]["max_turns"], "read_lines": self.plan.get("read_lines", 40),
                                    "context_tokens": first["session"]["context_tokens"]}
-        path = self.source / "examples/three-loop/spark-run-2d/prepare_stage.py"
-        spec = importlib.util.spec_from_file_location("frozen_spark_preparation", path)
-        self.helper = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(self.helper)
+        self.helper = None
+        if self.profile == "spark":
+            path = self.source / "examples/three-loop/spark-run-2d/prepare_stage.py"
+            spec = importlib.util.spec_from_file_location("frozen_spark_preparation", path)
+            self.helper = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(self.helper)
 
     def save(self):
         write_json(self.batch / "result.json", self.result)
@@ -336,19 +406,71 @@ class Worker:
         if load(self.manifest_path) != self.manifest:
             raise LocalError("Frozen batch manifest changed during validation.")
 
-    def command(self, argv, *, log=None, check=True, background=False, env=None):
+    def command(self, argv, *, log=None, check=True, background=False, env=None, cwd=None):
         invocation = ["/bin/zsh", self.plan["recorder"], shlex.join(str(a) for a in argv)]
         environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "HF_HUB_OFFLINE": "1",
                        "TRANSFORMERS_OFFLINE": "1", **(env or {})}
         with Path(log).open("w") if log else open(os.devnull, "w") as stream:
             if background:
-                return subprocess.Popen(invocation, cwd=self.batch, env=environment,
+                return subprocess.Popen(invocation, cwd=cwd or self.batch, env=environment,
                                         stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
-            completed = subprocess.run(invocation, cwd=self.batch, env=environment,
+            completed = subprocess.run(invocation, cwd=cwd or self.batch, env=environment,
                                        stdout=stream, stderr=subprocess.STDOUT)
         if check and completed.returncode:
             raise LocalError(f"Command failed with status {completed.returncode}; see {log}")
         return completed.returncode
+
+    @property
+    def profile(self):
+        return self.plan.get("profile", "spark")
+
+    @property
+    def backend(self):
+        return (self.plan.get("execution") or {}).get("backend", "docker")
+
+    @property
+    def container(self):
+        return (self.plan.get("execution") or {}).get("container") or self.plan.get("container")
+
+    def cpath(self, kind, *parts):
+        """A path as the job sees it: /work, /fixtures, /state inside the Docker container, plain host paths for the local backend."""
+        rel = "/".join(str(part) for part in parts)
+        return f"/{kind}/{rel}" if self.backend == "docker" else str(self.root / kind / rel)
+
+    def from_recorded(self, recorded):
+        """The host path of a path the engine recorded in its state (a container path under Docker)."""
+        path = Path(recorded)
+        if self.backend == "docker":
+            return self.root / "work" / path.relative_to("/work")
+        return (self.root / "work" / path.resolve().relative_to((self.root / "work").resolve()))
+
+    def record_identity(self, record):
+        """The native oMLX identity a session record carries: the relay's under Docker, the direct listener's otherwise."""
+        if self.backend == "docker":
+            return record.get("host_backend_identity")
+        return {"pid": record.get("backend_pid"), "create_time": record.get("backend_create_time")}
+
+    def check_environment(self):
+        if self.backend == "docker":
+            check_container(self.container)
+            return
+        if not Path(self.plan["python"]).exists():
+            raise LocalError(f"The venv python does not exist: {self.plan['python']}")
+        if shutil.which("claude") is None:
+            raise LocalError("The Claude CLI is not on PATH; the local backend runs it from this shell's environment.")
+
+    def exec_argv(self, name, *args):
+        """(argv, extra command() keywords) running args inside the execution environment of job `name`.
+
+        The word "python" means the environment's interpreter: /usr/local/bin/python in the container, the venv's otherwise."""
+        if self.backend == "docker":
+            python = (self.plan.get("execution") or {}).get("container_python", "/usr/local/bin/python")
+            return self.docker(name, *(python if a == "python" else a for a in args)), {}
+        controller = self.root / "work" / ("controller-" + name)
+        environment = {"PYTHONDONTWRITEBYTECODE": "1", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
+                       "PYTHONPATH": str(controller), **((self.plan.get("execution") or {}).get("env") or {})}
+        return (["/usr/bin/env", *(f"{k}={v}" for k, v in environment.items()),
+                 *(self.plan["python"] if a == "python" else a for a in args)], {"cwd": controller})
 
     def docker(self, name, *args):
         return ["docker", "exec", "-w", "/work/controller-" + name,
@@ -357,7 +479,7 @@ class Worker:
                 "-e", "TIKTOKEN_CACHE_DIR=/work/headroom-runtime/tokenizer-cache",
                 "-e", "PYTHONDONTWRITEBYTECODE=1", "-e", "HF_HUB_OFFLINE=1",
                 "-e", "TRANSFORMERS_OFFLINE=1", "-e", "PYTHONPATH=/work/controller-" + name,
-                self.plan["container"], *args]
+                self.container, *args]
 
     def resumed_worker(self):
         batch = (self.plan.get("resume_from") or {}).get("batch")
@@ -414,15 +536,21 @@ class Worker:
                      model["native_preflight"]["identity"])
         controller.mkdir()
         copy_tree(self.source / "llmstack", controller / "llmstack")
-        for filename in ("prepare_stage.py", "capture-vision.mjs"):
-            shutil.copy2(self.source / "examples/three-loop/spark-run-2d" / filename, controller / filename)
+        if self.profile == "spark":
+            for filename in ("prepare_stage.py", "capture-vision.mjs"):
+                shutil.copy2(self.source / "examples/three-loop/spark-run-2d" / filename, controller / filename)
         fixture.parent.mkdir(parents=True)
-        if stage not in ("Wordfreq", *STAGES) or (stage in ("Wordfreq", "M1")) != (previous is None):
+        if self.profile == "project":
+            if stage != PROJECT_STAGE or previous is not None:
+                raise LocalError("The project profile has one stage; later rounds start from a checkpoint, not from a predecessor.")
+        elif stage not in ("Wordfreq", *STAGES) or (stage in ("Wordfreq", "M1")) != (previous is None):
             raise LocalError("Only a same-model accepted predecessor may seed a later Spark stage.")
         owner = None
         if previous is not None:
             owner = self.previous_owner(previous, model["label"], STAGES[STAGES.index(stage) - 1])
-        if stage == "Wordfreq":
+        if self.profile == "project":
+            copy_tree(Path(self.plan["project"]["config"]).parent, fixture)
+        elif stage == "Wordfreq":
             copy_tree(self.source / "examples/three-loop/wordfreq", fixture)
         else:
             if previous:
@@ -435,11 +563,25 @@ class Worker:
                                          if inherited else {}))
         if seed_from is not None:
             # Continue from the best product of an earlier failed round instead of the stage's normal seed.
-            if stage == "Wordfreq" or not (Path(seed_from) / "index.html").is_file():
-                raise LocalError("Round seed must be a product snapshot of a Spark stage.")
-            shutil.rmtree(fixture / "seed")
-            copy_tree(Path(seed_from), fixture / "seed")
+            if self.profile == "project":
+                if not Path(seed_from).is_dir():
+                    raise LocalError("Round seed must be a product snapshot directory.")
+                raw = load(fixture / "threeloop.json")
+                seed_name = raw.get("seed") or "seed"
+                if (fixture / seed_name).exists():
+                    shutil.rmtree(fixture / seed_name)
+                copy_tree(Path(seed_from), fixture / seed_name)
+                if raw.get("seed") != seed_name:
+                    write_json(fixture / "threeloop.json", {**raw, "seed": seed_name})
+            else:
+                if stage == "Wordfreq" or not (Path(seed_from) / "index.html").is_file():
+                    raise LocalError("Round seed must be a product snapshot of a Spark stage.")
+                shutil.rmtree(fixture / "seed")
+                copy_tree(Path(seed_from), fixture / "seed")
         project = load(fixture / "threeloop.json")
+        for section in ("budget", "agent", "progress", "memory"):  # a user's threeloop.json may leave defaults out
+            project.setdefault(section, {})
+        project["agent"].setdefault("rules", [])
         attempts = 4 if stage == "Wordfreq" else 8
         project["budget"]["max_attempts_per_milestone"] = attempts
         project["agent"].update(execution_mode="claude", tools="Read,Write,Edit,Glob,Grep", per_call_timeout_s=1800)
@@ -455,20 +597,21 @@ class Worker:
                 "SPEC.md wins on any conflict): " + " | ".join(hints)[:3000])
         project.setdefault("progress", {}).update(plateau_limit=attempts, repeat_limit=3, strategy_switches=1)
         cfg = copy.deepcopy(model["config"])
-        cfg.update(dev_root=f"/work/{name}/{stage}/workspace", log_dir=f"/state/{name}-{stage}/logs",
-                   plan_file=f"/work/controller-{name}/unused-plan.json")
-        cfg["session"]["state_dir"] = f"/state/{name}-{stage}"
+        cfg.update(dev_root=self.cpath("work", name, stage, "workspace"), log_dir=self.cpath("state", f"{name}-{stage}", "logs"),
+                   plan_file=self.cpath("work", f"controller-{name}", "unused-plan.json"))
+        cfg["session"]["state_dir"] = self.cpath("state", f"{name}-{stage}")
         cfg["claude"].update(max_turns=model["config"]["claude"]["max_turns"], timeout_seconds=1800, read_max_tokens=1500, compaction="disabled",
                              tools=["Read", "Edit", "Write", "Glob", "Grep"])
         cfg["workflow"].update(engine="three_loop", task_timeout_seconds=1800)
+        budget = self.plan.get("budget") or {}
         cfg["workflow"]["three_loop"] = {
-            "project_config": f"/fixtures/{name}/{stage}/threeloop.json", "run_dir": f"/work/{name}/{stage}",
-            "max_attempts": attempts, "max_native_calls": 220 if stage == "Wordfreq" else 400,
-            "max_total_tokens": 6000000 if stage == "Wordfreq" else 12000000,
-            "max_run_seconds": 3600 if stage == "Wordfreq" else 14400}
+            "project_config": self.cpath("fixtures", name, stage, "threeloop.json"), "run_dir": self.cpath("work", name, stage),
+            "max_attempts": attempts, "max_native_calls": 220 if stage == "Wordfreq" else budget.get("max_native_calls", 400),
+            "max_total_tokens": 6000000 if stage == "Wordfreq" else budget.get("max_total_tokens", 12000000),
+            "max_run_seconds": 3600 if stage == "Wordfreq" else budget.get("max_run_seconds", 14400)}
         from llmstack.managed_config import normalize
         common = normalize(cfg, controller / "llmstack_config.json")
-        if stage != "Wordfreq":
+        if self.profile == "spark" and stage != "Wordfreq":
             # Advisory text follows the same validated policy used by Claude and
             # native requests; this does not change any execution or role budget.
             prior_limit = "Native output is limited to 4096 tokens per response."
@@ -526,7 +669,8 @@ class Worker:
                                                 "seed_from": str(seed_from) if seed_from else None,
                                                 "previous": str(previous) if previous else None,
                                                 **({"seed_source": seed_source} if seed_source is not None else {}),
-                                                **({"debt_inherited": {"ids": inherited["ids"], "from": str(previous)}} if inherited else {}),
+                                                **({"debt_inherited": inherited.get("link") or {"ids": inherited["ids"], "from": str(previous)}}
+                                                   if inherited else {}),
                                                 **({"l3_seed": l3_seed} if self.plan.get("l3_carry") is True else {})})
         return name, work, controller, fixture, host, frozen
 
@@ -538,9 +682,14 @@ class Worker:
         return {**project.frozen(), "seed": tree_hash(project.seed) if project.seed else None,
                 "limits": digest(limits), **({"memory_seed": tree_hash(memory_seed)} if memory_seed else {})}
 
-    def debt_limits(self):
-        """Thresholds of this batch's technical-debt policy (plan.debt: true = defaults, or an object overriding them)."""
-        return debt_policy.limits_from(self.plan.get("debt"), STAGES)
+    def debt_limits(self, stages=STAGES):
+        """Thresholds of this batch's technical-debt policy (plan.debt: true = defaults, or an object overriding them).
+
+        Without an explicit min_stage the third stage or milestone is the earliest that may carry debt."""
+        option = self.plan.get("debt")
+        if self.profile == "project" and not (isinstance(option, dict) and "min_stage" in option):
+            option = {**(option if isinstance(option, dict) else {}), "min_stage": stages[min(2, len(stages) - 1)]}
+        return debt_policy.limits_from(option, stages)
 
     def verified_basis(self, work, stage, basis):
         """Earlier rounds that justify opening a debt, re-read from their own evidence: [{"failing": [ids]}, ...]."""
@@ -583,7 +732,10 @@ class Worker:
             raise LocalError("Acceptance inputs do not match the frozen job.")
         summary, state, final = (load(directory / p) for p in ("summary.json", "state.json", "final_verify.json"))
         rows = final.get("results", [])
-        milestones = ("M1", "M2", "M3") if stage == "Wordfreq" else STAGES[:STAGES.index(stage) + 1]
+        if self.profile == "project":
+            milestones = self.project_milestones(fixture)
+        else:
+            milestones = ("M1", "M2", "M3") if stage == "Wordfreq" else STAGES[:STAGES.index(stage) + 1]
         failing = sorted(r["id"] for r in rows if r.get("pass") is not True)
         if (summary.get("status") != job_status or state.get("status") != job_status
                 or set(summary.get("milestones", {})) != set(milestones)
@@ -644,11 +796,18 @@ class Worker:
                 raise LocalError("Wordfreq requires all 15 exact independent checks.")
             if state.get("workspace_sha") != tree_hash(directory / "product"):
                 raise LocalError("Wordfreq product differs from its verified tree.")
+        elif self.profile == "project":
+            summary_totals = final.get("summary") or {}
+            if (job_status != "completed" or state.get("workspace_sha") != tree_hash(directory / "product")
+                    or summary_totals.get("total") != len(rows) or summary_totals.get("passed") != len(rows) - len(failing)
+                    or summary_totals.get("unmapped", 0) != 0):
+                raise LocalError("The project product differs from its verified tree or its totals are inconsistent.")
+            self.verify_project_debt(work)
         else:
             # An earlier batch's frozen helper predates technical debt: only pass the extra argument when debt is in play.
             self.helper.verify_previous(directory, stage, *([{"ids": sorted(allowed), "job_status": job_status}] if debt else []))
             self.helper._all_pass(final, stage, *([allowed] if debt else []))
-        if visual:
+        if visual and self.profile == "spark":
             self.visual_evidence(work, stage, controller, binding["model"])
             gate = load(work / (stage + "-gate.json"))
             capture = load(work / (stage + "-vision-capture/manifest.json"))
@@ -667,6 +826,82 @@ class Worker:
         if failing:
             outcome["debt"] = self.debt_record(work, stage, summary, failing, debt)
         return outcome
+
+    def project_milestones(self, fixture):
+        from llmstack.three_loop.reference import config as project_config
+        from llmstack.three_loop.reference import spec as project_spec
+        return tuple(m.id for m in project_spec.load(project_config.load(fixture / "threeloop.json")))
+
+    def lineage(self):
+        """{batch name: Worker} for this batch and the batches it was resumed from, from their frozen manifests."""
+        if getattr(self, "_lineage_all", None) is None:
+            found, worker = {self.plan["name"]: self}, self
+            while worker.plan.get("resume_from") and len(found) < 16:
+                worker = worker.resumed_worker()
+                found[worker.plan["name"]] = worker
+            self._lineage_all = found
+        return self._lineage_all
+
+    def owner_of(self, job_path, label):
+        """The Worker of the batch (this one or an ancestor) whose frozen evidence vouches for a project job directory."""
+        job_path = Path(job_path)
+        if job_path.parent != self.root / "work":
+            raise LocalError("Project job evidence points outside this batch's work folder.")
+        for name, worker in self.lineage().items():
+            if re.fullmatch(re.escape(f"{name}-{label}-{PROJECT_STAGE}") + r"(-r[0-9]+)?", job_path.name):
+                return worker
+        raise LocalError("Project job does not belong to this batch or the batches it resumed.")
+
+    def project_job_evidence(self, job_path, label):
+        """(summary, frozen-inputs) of a finished project job after checking it belongs to its batch."""
+        owner = self.owner_of(job_path, label)
+        binding = load(job_path / "frozen-inputs.json")
+        if (binding.get("batch_manifest_sha256") != sha(owner.manifest_path) or binding.get("stage") != PROJECT_STAGE
+                or binding.get("model") != label
+                or job_path.name != owner.job_name(label, PROJECT_STAGE, binding.get("round", 1))):
+            raise LocalError("Project job inputs do not match its batch.")
+        return load(job_path / PROJECT_STAGE / "summary.json"), binding
+
+    def verified_project_basis(self, work, milestone, basis):
+        """Earlier rounds that stalled on the same criteria at the same milestone, re-read from their own evidence."""
+        if not isinstance(basis, list) or len(basis) < debt_policy.CONSTANT_ROUNDS - 1:
+            raise LocalError("Technical debt lacks the earlier rounds that justify it.")
+        prior, label = [], load(work / "frozen-inputs.json")["model"]
+        for entry in basis:
+            if (not isinstance(entry, dict) or set(entry) != {"round", "work", "summary_sha256", "failing", "milestone"}
+                    or entry["milestone"] != milestone or Path(entry["work"]) == work):
+                raise LocalError("Technical-debt basis entries must be other rounds at the same milestone.")
+            earlier, _ = self.project_job_evidence(Path(entry["work"]), label)
+            if (sha(Path(entry["work"]) / PROJECT_STAGE / "summary.json") != entry["summary_sha256"]
+                    or str(earlier.get("reason", "")).split(":")[0] != milestone
+                    or debt_policy.failing_ids(earlier.get("final_verification")) != entry["failing"]):
+                raise LocalError("Technical-debt basis evidence differs from the recorded rounds.")
+            prior.append({"failing": entry["failing"]})
+        return prior
+
+    def verify_project_debt(self, work):
+        binding = load(work / "frozen-inputs.json")
+        self.verify_debt_link(binding.get("debt_inherited"), binding["model"])
+
+    def verify_debt_link(self, link, label):
+        """Debt a project job inherited must follow, link by link, from the escalated rounds that opened it."""
+        hops = 0
+        while link:
+            hops += 1
+            if hops > 16 or not isinstance(link, dict) or not debt_policy.enabled(self.plan.get("debt")):
+                raise LocalError("Inherited technical debt is not enabled for this batch or its chain is too long.")
+            opener = Path(link["from"])
+            summary, opener_binding = self.project_job_evidence(opener, label)
+            if sha(opener / PROJECT_STAGE / "summary.json") != link["summary_sha256"]:
+                raise LocalError("Technical-debt source evidence differs from the recorded job.")
+            milestone = str(summary.get("reason", "")).split(":")[0]
+            stages = list(summary.get("milestones", {}))
+            carried = (opener_binding.get("debt_inherited") or {}).get("ids", [])
+            prior = self.verified_project_basis(opener, milestone, link["basis"])
+            record, why = debt_policy.propose(milestone, stages, summary, carried, prior, self.debt_limits(stages))
+            if record is None or record["ids"] != sorted(link["ids"]) or link.get("milestone") != milestone:
+                raise LocalError(f"Inherited technical debt is not justified by the earlier rounds ({why or 'ids differ'}).")
+            link = opener_binding.get("debt_inherited")
 
     def debt_record(self, work, stage, summary, failing, debt):
         """Re-derive the stage's debt from its own evidence and refuse any record that claims more than the policy allows."""
@@ -746,7 +981,7 @@ class Worker:
             if not isinstance(value, str):
                 raise LocalError("Missing controlled L3 evidence path.")
             path = Path(value)
-            prefix = Path("/work") / directory.parent.name / directory.name
+            prefix = Path(self.cpath("work", directory.parent.name, directory.name))
             if not path.is_relative_to(prefix):
                 raise LocalError("L3 evidence is outside its controlled run.")
             local = directory / path.relative_to(prefix)
@@ -800,10 +1035,10 @@ class Worker:
             if (any(record.get(key) != value for key, value in observed_owner.items())
                     or record.get("model") != cfg["active_model"]
                     or record.get("native_api_model") != model["host_model"]["api_model"]
-                    or record.get("config_path") != f"/work/controller-{name}/llmstack_config.json"
+                    or record.get("config_path") != self.cpath("work", f"controller-{name}", "llmstack_config.json")
                     or record.get("config_sha256") != config_digest(cfg)
                     or record.get("backend") != "omlx" or record.get("backend_ownership") != "external"
-                    or not same_identity(record.get("host_backend_identity"), identity)
+                    or not same_identity(self.record_identity(record), identity)
                     or record.get("generation_state_uncertain") is not False
                     or record.get("external_state_uncertain", False) is not False
                     or record.get("activity") is not None
@@ -925,7 +1160,7 @@ class Worker:
     def run_job(self, model, stage, previous=None, round_=1, hints=(), seed_from=None, seed_source=None, *,
                 inherited=None, prior=()):
         """inherited: the previous stage's debt record; prior: this stage's earlier failed rounds (technical-debt basis)."""
-        check_container(self.plan["container"])
+        self.check_environment()
         name, work, controller, fixture, host, frozen = self.setup(model, stage, previous, round_, hints, seed_from, seed_source,
                                                                    **({"inherited": inherited} if inherited else {}))
         self.result["last_stage"] = {"model": model["label"], "stage": stage, "round": round_, "work": str(work)}
@@ -942,20 +1177,22 @@ class Worker:
         with (work / "launch.json").open("x") as stream:
             json.dump({"at": time.time(), "worker_pid": os.getpid(), "native_identity": pinned}, stream)
         try:
-            self.require_relay_port_free()
-            relay = self.command([self.plan["python"], "-m", "llmstack.omlx_host", "--model-config", controller / "host-model.json",
-                                  "--relay-key-file", self.root / "client-secret/relay.key", "--state-dir", host,
-                                  "--port", "8766", "--audit-log", work / "relay-audit.jsonl"],
-                                 log=work / "relay.log", background=True, env=env)
-            self.relay_ready(relay, host, controller, model, work / "relay-ready.json")
-            serve = self.command(self.docker(name, "/usr/local/bin/python", "-m", "llmstack", "serve"),
-                                 log=work / "gateway.log", background=True)
+            if self.backend == "docker":
+                # The container reaches oMLX only through this host relay; the local backend talks to oMLX directly.
+                self.require_relay_port_free()
+                relay = self.command([self.plan["python"], "-m", "llmstack.omlx_host", "--model-config", controller / "host-model.json",
+                                      "--relay-key-file", self.root / "client-secret/relay.key", "--state-dir", host,
+                                      "--port", "8766", "--audit-log", work / "relay-audit.jsonl"],
+                                     log=work / "relay.log", background=True, env=env)
+                self.relay_ready(relay, host, controller, model, work / "relay-ready.json")
+            argv, extra = self.exec_argv(name, "python", "-m", "llmstack", "serve")
+            serve = self.command(argv, log=work / "gateway.log", background=True, **extra)
             deadline = time.monotonic() + 330
             while True:
                 if serve.poll() is not None:
                     raise LocalError("Managed server exited during startup.")
-                code = self.command(self.docker(name, "/usr/local/bin/python", "-m", "llmstack", "status"),
-                                    log=work / "status.json", check=False)
+                argv, extra = self.exec_argv(name, "python", "-m", "llmstack", "status")
+                code = self.command(argv, log=work / "status.json", check=False, **extra)
                 if code == 0:
                     status = load(work / "status.json")
                     if status.get("generation_state_uncertain") is not False or status.get("in_flight") is not False:
@@ -970,16 +1207,17 @@ class Worker:
                 time.sleep(2)
             # Blocking child: all repair attempts and verification belong to Kowalski.
             loop_started = True
-            code = self.command(self.docker(name, "/usr/local/bin/python", "-m", "llmstack", "loop"),
-                                log=work / "loop-console.json", check=False)
+            argv, extra = self.exec_argv(name, "python", "-m", "llmstack", "loop")
+            code = self.command(argv, log=work / "loop-console.json", check=False, **extra)
             write_json(work / "loop-exit.json", {"returncode": code})
-            self.command(self.docker(name, "/usr/local/bin/python", "-m", "llmstack", "status"),
-                         log=work / "pre-stop-status.json")
+            argv, extra = self.exec_argv(name, "python", "-m", "llmstack", "status")
+            self.command(argv, log=work / "pre-stop-status.json", **extra)
             self.managed_session(name, stage, controller, model, live=load(work / "pre-stop-status.json"), owner=owner)
             summary = self.settled_job(work, stage, controller, owner, code)
             verify_frozen()
             native_guard(self.root, model["host_model"], expected, pinned)
-            self.command(self.docker(name, "/usr/local/bin/python", "-m", "llmstack", "stop"), log=work / "stop.json")
+            argv, extra = self.exec_argv(name, "python", "-m", "llmstack", "stop")
+            self.command(argv, log=work / "stop.json", **extra)
             if serve.wait(timeout=45) != 0:
                 raise LocalError("Managed server exited unsuccessfully; shutdown is not settled.")
             serve = None
@@ -990,22 +1228,24 @@ class Worker:
             shutdown_settled = True
             if code:
                 found, why = None, None
-                if debt_policy.enabled(self.plan.get("debt")):
+                if self.profile == "spark" and debt_policy.enabled(self.plan.get("debt")):
                     found, why = debt_policy.propose(stage, STAGES, summary, (inherited or {}).get("ids", ()), list(prior),
                                                      self.debt_limits())
                 if found is None:
                     return {"status": "failed", "stage": stage, "work": str(work), "returncode": code, "summary": summary,
-                            **({"debt_refused": why} if debt_policy.enabled(self.plan.get("debt")) else {})}
+                            **({"debt_refused": why} if self.profile == "spark" and debt_policy.enabled(self.plan.get("debt")) else {})}
                 carrying = {**found, "basis": list(prior)[-(debt_policy.CONSTANT_ROUNDS - 1):], "job_status": "escalated"}
             else:
                 carrying = ({"ids": inherited["ids"], "carried": inherited["ids"], "opened": [], "basis": [],
                              "job_status": "completed"} if inherited else None)
             accepted = self.accepted(work, stage, debt=carrying)
             self.retire(relay, host); relay = None
-            if stage != "Wordfreq":
-                self.command(self.docker(name, "node", f"/work/controller-{name}/capture-vision.mjs",
-                                         "--game", f"/work/{name}/{stage}/product", "--out", f"/work/{name}/{stage}-vision-capture",
-                                         "--stage", stage, "--negative-control"), log=work / "capture.log")
+            if self.profile == "spark" and stage != "Wordfreq":
+                argv, extra = self.exec_argv(name, "node", self.cpath("work", f"controller-{name}", "capture-vision.mjs"),
+                                             "--game", self.cpath("work", name, stage, "product"),
+                                             "--out", self.cpath("work", name, f"{stage}-vision-capture"),
+                                             "--stage", stage, "--negative-control")
+                self.command(argv, log=work / "capture.log", **extra)
                 native_guard(self.root, model["host_model"], expected, pinned)
                 visual_code = self.command([self.plan["python"], "-m", "llmstack.tools.check_spark_capture",
                               "--model-config", controller / "visual-host-model.json", "--capture-manifest",
@@ -1114,6 +1354,8 @@ class Worker:
 
     @staticmethod
     def retire(process, host):
+        if process is None:  # the local backend has no relay
+            return
         if load(host / "relay-state.json").get("status") != "idle":
             raise LocalError("Cannot retire a relay with unsettled native work.")
         if process.poll() is None:
@@ -1137,7 +1379,7 @@ class Worker:
         return {**outcome, "reused_from": batch}
 
     @staticmethod
-    def failure_hints(outcome, round_):
+    def failure_hints(outcome, round_, generic=False):
         """Bounded observations from a failed round, offered to the next round as data."""
         work, stage = Path(outcome["work"]), outcome["stage"]
         if outcome.get("reason") == "conclusive_visual_rejection":
@@ -1150,15 +1392,15 @@ class Worker:
         failing = [r for r in results if not r.get("pass")]
         listed = "; ".join(f"{r.get('id')}: {str(r.get('message', ''))[:140]}" for r in failing[:8])
         return [f"Round {round_} stopped with {len(results) - len(failing)} of {len(results)} checks passing. Still failing: {listed or 'unknown'}. "
-                "Check that every module is loaded by index.html and called by the game loop before debugging its internals."]
+                + ("" if generic else "Check that every module is loaded by index.html and called by the game loop before debugging its internals.")]
 
     def round_seed_mode(self):
         return ROUND_SEED_MODES[self.plan.get("round_seed", "predecessor")]
 
     def _host_path(self, container_path):
-        return self.root / "work" / Path(container_path).relative_to("/work")
+        return self.from_recorded(container_path)
 
-    def checkpoint_candidate(self, outcome, require_progress=True):
+    def checkpoint_candidate(self, outcome, require_progress=True, milestone=None):
         """(candidate, None) for the best checkpoint of a failed loop round, or (None, why it cannot seed a round).
 
         Every check is independent: the evidence digest, the snapshot tree hash, no failing row of an earlier
@@ -1169,12 +1411,13 @@ class Worker:
         improve on it: that checkpoint is still the best product there is, and the integrity checks are unchanged."""
         from llmstack.three_loop.reference.util import digest, tree_hash
         work, stage = Path(outcome["work"]), outcome["stage"]
+        milestone = milestone or stage  # the project profile keeps every milestone in one run directory
         if stage == "Wordfreq":
             return None, "wordfreq_is_not_reseeded"
         if outcome.get("reason") == "conclusive_visual_rejection":
             return None, "visual_rejection_has_no_failing_tests"
         try:
-            step = load(work / stage / "state.json")["steps"][stage]
+            step = load(work / stage / "state.json")["steps"][milestone]
             try:
                 evidence = json.loads(self._host_path(step["best_evidence"]).read_text())
             except (OSError, ValueError):
@@ -1189,11 +1432,11 @@ class Worker:
                 inherited = set((load(work / "frozen-inputs.json").get("debt_inherited") or {}).get("ids") or ())
             except (OSError, ValueError, LocalError):
                 inherited = set()
-            if any(row.get("milestone") != stage and row.get("id") not in inherited for row in step["best_failing"]):
+            if any(row.get("milestone") != milestone and row.get("id") not in inherited for row in step["best_failing"]):
                 return None, "earlier_milestone_failure"
             if step["best_passed"] >= step["total"]:
                 return None, "nothing_left_to_fix"
-            initial = json.loads((work / stage / "episodes" / stage / "initial_verify.json").read_text())
+            initial = json.loads((work / stage / "episodes" / milestone / "initial_verify.json").read_text())
             if require_progress and step["best_passed"] <= sum(1 for row in initial["results"] if row["pass"]):
                 return None, "no_progress_over_predecessor"
             return {"snapshot": snapshot, "passed": step["best_passed"], "total": step["total"],
@@ -1201,17 +1444,17 @@ class Worker:
         except (OSError, KeyError, ValueError, TypeError):
             return None, "checkpoint_state_unreadable"
 
-    def best_failed_seed(self, outcome, require_progress=True):
-        return self.checkpoint_candidate(outcome, require_progress)[0]
+    def best_failed_seed(self, outcome, require_progress=True, milestone=None):
+        return self.checkpoint_candidate(outcome, require_progress, milestone)[0]
 
-    def job_metrics(self, outcome, stage):
+    def job_metrics(self, outcome, stage, milestone=None):
         """Measurement only (never read back by the runner); None when the job left no evidence on disk."""
         work = Path(outcome["work"])
         if not (work / stage / "state.json").is_file() and not (work / stage / "summary.json").is_file():
             return None
         try:
             binding = load(work / "frozen-inputs.json") if (work / "frozen-inputs.json").is_file() else {}
-            return run_metrics.stage_metrics(work, stage, round_seed=self.plan.get("round_seed"),
+            return run_metrics.stage_metrics(work, stage, milestone=milestone, round_seed=self.plan.get("round_seed"),
                                              l3_seed=(binding.get("l3_seed") or {}).get("version"),
                                              controller_revision=CONTROLLER_REVISION)
         except (OSError, ValueError, KeyError, TypeError, LocalError):
@@ -1245,7 +1488,7 @@ class Worker:
             candidate = memory["store"]
         if not candidate:
             return None
-        store = self.root / "work" / Path(candidate).relative_to("/work")
+        store = self.from_recorded(candidate)
         project = load(self.root / "fixtures" / work.name / stage / "threeloop.json")["project"]
         entry = self.library.promote(project, model["label"], store, batch=self.plan["name"], job=work.name, stage=stage,
                                      round=round_, gate="accepted" if accepted else "failed_round",
@@ -1365,10 +1608,146 @@ class Worker:
                 best = {**candidate, "round": f"{batch} round {number}"}
         return done, best
 
+    # ---- the project profile: one job covers every milestone; rounds, checkpoints and debt follow the escalated milestone ----
+
+    def project_entry(self, outcome, round_):
+        """What the batch records about one project job: enough to justify debt or resume without re-deriving it."""
+        work = Path(outcome["work"])
+        summary_path = work / PROJECT_STAGE / "summary.json"
+        summary = load(summary_path) if summary_path.is_file() else {}
+        status = summary.get("status") or outcome["status"]
+        steps = summary.get("milestones", {})
+        reason_milestone = str(summary.get("reason", "")).split(":")[0]
+        milestone = (reason_milestone if reason_milestone in steps
+                     else next((name for name, step in steps.items() if step.get("status") != "accepted"), None))
+        return {"round": round_, "work": str(work), "status": status, "milestone": milestone,
+                "failing": debt_policy.failing_ids(summary.get("final_verification")),
+                "summary_sha256": sha(summary_path) if summary_path.is_file() else None}
+
+    def run_project(self):
+        self.result["project"] = {}
+        for model in self.plan["models"]:
+            self.result["project"][model["label"]] = self.run_project_model(model)
+            self.save()
+        outcomes = list(self.result["project"].values())
+        complete = all(outcome["status"] in ACCEPTED for outcome in outcomes)
+        owing = complete and any(outcome["status"] == "accepted_with_debt" for outcome in outcomes)
+        self.result["status"] = ("completed_with_debt" if owing else "completed") if complete else "bounded_failure"
+        return 0 if complete and not owing else 3 if owing else 2
+
+    def run_project_model(self, model):
+        from llmstack.three_loop.reference.util import digest, tree_hash
+        label, cap = model["label"], self.plan.get("max_rounds", 1)
+        milestones = list(self.project_milestones(Path(self.plan["project"]["config"]).parent))
+        seed, seed_source, link = None, None, None
+        if self.plan.get("resume_from"):
+            seed, seed_source, link = self.resume_project_state(model)
+        entries = self.result.setdefault("project_jobs", {}).setdefault(label, [])
+        chain, best, hints, here, last_milestone = [], None, [], 0, None
+        outcome = {"status": "failed", "stage": PROJECT_STAGE, "work": None}
+        for number in range(1, cap * len(milestones) + 2):
+            inherited = {"ids": link["ids"], "link": link} if link else None
+            outcome = self.run_job(model, PROJECT_STAGE, None, number, hints, seed["snapshot"] if seed else None, seed_source,
+                                   **({"inherited": inherited} if inherited else {}))
+            self.promote_job(model, PROJECT_STAGE, number, outcome)
+            entry = self.project_entry(outcome, number)
+            entries.append(entry)
+            metrics = self.job_metrics(outcome, PROJECT_STAGE, milestone=entry["milestone"])
+            if metrics is not None:
+                self.result.setdefault("metrics", {})[Path(outcome["work"]).name] = metrics
+            self.save()
+            if outcome["status"] in ACCEPTED:
+                return {**outcome, "rounds": len(entries)}
+            milestone = entry["milestone"]
+            if chain and chain[-1]["milestone"] != milestone:
+                chain, best = [], None
+            if (entry["status"] == "escalated" and milestone and debt_policy.enabled(self.plan.get("debt"))):
+                found, _why = debt_policy.propose(milestone, milestones, outcome["summary"], (link or {}).get("ids", ()),
+                                                  [{"failing": item["failing"]} for item in chain], self.debt_limits(milestones))
+                if found:
+                    product = Path(outcome["work"]) / PROJECT_STAGE / "product"
+                    link = {"ids": found["ids"], "opened": found["opened"], "carried": found["carried"], "from": entry["work"],
+                            "summary_sha256": entry["summary_sha256"], "basis": chain[-(debt_policy.CONSTANT_ROUNDS - 1):],
+                            "milestone": milestone}
+                    entry["link_opened"] = link
+                    seed = {"snapshot": product, "round": number}
+                    seed_source = {"kind": "debt_continuation", "round": number, "snapshot_sha": tree_hash(product),
+                                   "evidence_sha": digest(outcome["summary"].get("final_verification")), "fallback_reason": None}
+                    chain, best, hints, here, last_milestone = [], None, [], 0, milestone
+                    self.save()
+                    continue
+            chain.append({"round": number, "work": entry["work"], "summary_sha256": entry["summary_sha256"],
+                          "failing": entry["failing"], "milestone": milestone})
+            here = here + 1 if last_milestone == milestone else 1
+            last_milestone = milestone
+            if here >= cap:
+                break
+            candidate, reason = self.checkpoint_candidate(outcome, milestone=milestone) if milestone else (None, "no_milestone")
+            if candidate and (best is None or candidate["passed"] >= best["passed"]):
+                best = {**candidate, "round": number}
+            if self.round_seed_mode() == "best_checkpoint" and best:
+                seed = best
+                seed_source = {"kind": "best_checkpoint", "round": best["round"], "snapshot_sha": best["snapshot_sha"],
+                               "evidence_sha": best["evidence_sha"], "fallback_reason": None}
+            elif self.round_seed_mode() == "best_checkpoint":
+                seed_source = {"kind": "predecessor", "round": None, "snapshot_sha": None, "evidence_sha": None,
+                               "fallback_reason": reason or "no_failed_round_checkpoint"}
+            hints = (hints + self.failure_hints(outcome, number, generic=True))[-2:]
+            self.result.setdefault("recovery", []).append({"model": label, "stage": PROJECT_STAGE, "round": number,
+                                                           "status": outcome["status"], "milestone": milestone,
+                                                           "work": outcome["work"]})
+            self.save()
+        return {**outcome, "status": "failed", "rounds": len(entries)}
+
+    def resume_project_state(self, model):
+        """(seed, seed_source, debt link) to continue the first unfinished project of the resumed batch."""
+        from llmstack.three_loop.reference.util import digest, tree_hash
+        label, earlier = model["label"], self.resumed_worker()
+        recorded = load(earlier.batch / "result.json")
+        if ((recorded.get("project") or {}).get(label) or {}).get("status") in ACCEPTED:
+            raise LocalError("The resumed batch already completed this project; there is nothing to continue.")
+        entries = list((recorded.get("project_jobs") or {}).get(label, []))
+        interrupted = recorded.get("last_stage") or {}
+        if (interrupted.get("model") == label and interrupted.get("stage") == PROJECT_STAGE and interrupted.get("work")
+                and all(entry["work"] != interrupted["work"] for entry in entries)):
+            # The job that was running when the batch stopped: its checkpoint is still on disk and is hash-checked below.
+            entries.append({"round": interrupted.get("round", len(entries) + 1), "work": interrupted["work"], "status": None,
+                            "milestone": None, "failing": [], "summary_sha256": None})
+        if not entries:
+            return None, None, None
+        last = entries[-1]
+        work = Path(last["work"])
+        owner = self.owner_of(work, label)
+        _, binding = self.project_job_evidence(work, label)
+        link = last.get("link_opened") or binding.get("debt_inherited")
+        if link:
+            self.verify_debt_link(link, label)
+        state = load(work / PROJECT_STAGE / "state.json")
+        if last.get("link_opened"):
+            product = work / PROJECT_STAGE / "product"
+            if not product.is_dir() or tree_hash(product) != state.get("workspace_sha"):
+                raise LocalError("The product that carries the opened debt differs from its verified tree.")
+            return ({"snapshot": product, "round": last["round"]},
+                    {"kind": "debt_continuation", "round": last["round"], "snapshot_sha": tree_hash(product),
+                     "evidence_sha": None, "fallback_reason": None}, link)
+        milestone = last.get("milestone") or next((name for name, step in state.get("steps", {}).items()
+                                                   if step.get("status") != "accepted"), None)
+        candidate, reason = (owner.checkpoint_candidate({"status": "failed", "stage": PROJECT_STAGE, "work": str(work)},
+                                                        require_progress=False, milestone=milestone)
+                             if milestone else (None, "no_milestone"))
+        if not candidate:
+            return None, {"kind": "predecessor", "round": None, "snapshot_sha": None, "evidence_sha": None,
+                          "fallback_reason": reason}, link
+        return ({**candidate, "round": f"{earlier.plan['name']} round {last['round']}"},
+                {"kind": "best_checkpoint", "round": f"{earlier.plan['name']} round {last['round']}",
+                 "snapshot_sha": candidate["snapshot_sha"], "evidence_sha": candidate["evidence_sha"], "fallback_reason": None}, link)
+
     def run(self):
         self.save()
         try:
             self.frozen()
+            if self.profile == "project":
+                return self.run_project()
             # The user requires BOTH simple examples before ANY Spark run.
             reuse = self.plan.get("reuse_wordfreq") or {}
             for model in self.plan["models"]:

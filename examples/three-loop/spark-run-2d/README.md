@@ -132,3 +132,9 @@ describe the harness). Plan `engine_options` accepts `rotate_work_items`, `tool_
 `--embed-workspace` (default off) and `--noop-limit` now defaults to 3 (`ROTATE_WORK_ITEMS`, `TOOL_AWARE_LESSONS`,
 `EMBED_WORKSPACE`, `EMBED_CHARS`, `NOOP_LIMIT` in `retry_qwen4_m1.sh`).
 
+## 2.16 — running it through the generic batch tool
+
+`bin/three_loop_batch.bash` replaces the old `replay_qwen4_only.py` / `retry_qwen4_m1.sh` helpers: copy `batch.example.json` (this folder),
+set `root`, the model block (`bin/three_loop_batch.bash discover` prints one) and the container, then `doctor`, `start` or
+`resume --from <batch>`. The options keep their 2.13-2.15 names and defaults (see LOCAL-THREE-LOOP_README.md, section 8.6). The `spark`
+profile needs the Docker backend; the generic `project` profile and the local (venv) backend are described in the same guide.

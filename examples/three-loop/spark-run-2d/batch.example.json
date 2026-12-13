@@ -1,0 +1,17 @@
+{
+  "_note": "The Spark Run 2D validation through the generic tool (replaces replay_qwen4_only.py / retry_qwen4_m1.sh). It needs the Docker backend.",
+  "root": "~/three-loop-runs/spark",
+  "profile": "spark",
+  "execution": {"backend": "docker", "container": "kowalski-spark"},
+  "model": {
+    "label": "qwen4",
+    "api_model": "mlx-community--Qwen4-35B-A3B-4bit",
+    "target": "~/.cache/huggingface/hub/models--mlx-community--Qwen4-35B-A3B-4bit/snapshots/<snapshot id>",
+    "api_key_file": "~/.config/three-loop/omlx.key",
+    "text_only": true,
+    "sampling": {"temp": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0},
+    "thinking": "on", "thinking_budget_tokens": 4096, "context_tokens": 65536, "output_tokens": 8192, "max_turns": 20
+  },
+  "headroom": {"executable": "/work/headroom-runtime/bin/headroom"},
+  "options": {"max_rounds": 3, "reuse_wordfreq": "<an earlier batch with an accepted Wordfreq run>"}
+}

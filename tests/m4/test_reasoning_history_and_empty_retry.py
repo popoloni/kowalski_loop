@@ -99,3 +99,31 @@ def test_other_errors_are_never_retried():
     with pytest.raises(LocalError):
         engine.generate({})
     assert engine.calls == 1
+
+
+# ---- reasoning fields by mode ------------------------------------------------------------------------------------------
+
+def reasoning_response(field, text="internal thoughts"):
+    return {"choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "ok", field: text}}],
+            "usage": {"prompt_tokens": 5, "completion_tokens": 2}, "model": "m"}
+
+
+@pytest.mark.parametrize("field", ["reasoning", "reasoning_content", "thinking"])
+def test_any_reasoning_field_is_unexpected_reasoning_without_thinking(field):
+    with pytest.raises(LocalError, match="Unexpected reasoning") as info:
+        protocol.openai_to_anthropic(reasoning_response(field), alias="a", allowed_tools=set(), reasoning_enabled=False)
+    assert info.value.status == 502 and "internal thoughts" not in str(info.value)
+
+
+@pytest.mark.parametrize("field", ["reasoning", "thinking"])
+def test_with_thinking_only_reasoning_content_is_a_supported_representation(field):
+    with pytest.raises(LocalError, match="Unsupported native reasoning representation"):
+        protocol.openai_to_anthropic(reasoning_response(field), alias="a", allowed_tools=set(), reasoning_enabled=True)
+    out = protocol.openai_to_anthropic(reasoning_response("reasoning_content"), alias="a", allowed_tools=set(), reasoning_enabled=True)
+    assert out["content"][0]["type"] == "thinking"
+
+
+@pytest.mark.parametrize("field", ["reasoning", "reasoning_content", "thinking"])
+def test_empty_reasoning_fields_are_ignored_without_thinking(field):
+    out = protocol.openai_to_anthropic(reasoning_response(field, ""), alias="a", allowed_tools=set(), reasoning_enabled=False)
+    assert [block["type"] for block in out["content"]] == ["text"]

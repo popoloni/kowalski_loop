@@ -1,0 +1,876 @@
+# Local three-loop with Kowalski — work summary and operating guide
+
+Written on 2026-12-13, updated on 2026-12-13 (generic batch). Reference controller revision: `2.16-generic-batch`.
+Italian version: [LOCAL-THREE-LOOP_LEGGIMI.md](LOCAL-THREE-LOOP_LEGGIMI.md) (same content; where they differ, the Italian version is authoritative).
+Source of the experimental content: working sessions on the Mac (64 GiB, oMLX + Qwen4-35B-A3B-4bit, Headroom, restricted Claude CLI).
+It does not replace the [main README](README.md) (installation, profiles, oMLX, Headroom) or
+[QWEN4-VALIDATION-CHANGES.md](QWEN4-VALIDATION-CHANGES.md) (technical list of changes); it complements them.
+
+Contents
+
+1. [What it is and how it is integrated](#1-what-it-is-and-how-it-is-integrated)
+2. [History: versions, experiments, results](#2-history-versions-experiments-results)
+3. [What was implemented (keys and defaults)](#3-what-was-implemented-keys-and-defaults)
+4. [Tests](#4-tests)
+5. [Errors met and fixes](#5-errors-met-and-fixes)
+6. [Current state and known limits](#6-current-state-and-known-limits)
+7. [Guide 1 — Writing the specification for a project from scratch](#7-guide-1--writing-the-specification-for-a-project-from-scratch)
+8. [Guide 2 — Running three-loop locally on a new project](#8-guide-2--running-three-loop-locally-on-a-new-project)
+9. [Guide 3 — Continuing the run after an error](#9-guide-3--continuing-the-run-after-an-error)
+10. [Appendix: file map and useful commands](#10-appendix-file-map-and-useful-commands)
+
+---
+
+## 1. What it is and how it is integrated
+
+three-loop is an engine of ordered milestones in which a **local** model writes the code and an **independent verifier**
+decides whether it is acceptable. Three loops:
+
+| Loop | Who | What it does |
+|---|---|---|
+| **L1** (coding) | Restricted Claude CLI (`Read, Write, Edit, Glob, Grep`; no Bash, no network) talking to the local model through the Kowalski gateway | Edits the workspace files. Every attempt is a new conversation with a turn cap. |
+| **L2** (verification/control) | `llmstack/three_loop/engine.py` | Runs the hidden tests on a throwaway copy, keeps the best checkpoint, rolls back when an edit makes things worse, decides retry / strategy switch / escalation. |
+| **L3** (memory) | `llmstack/three_loop/memory.py` | After an accepted milestone the model "dreams" short lessons; a schema review and a check against the whole SPEC filter them; only those that pass enter later prompts. |
+
+Native transport chain: `Claude CLI → Kowalski gateway → Headroom (compression) → private guard → host relay → oMLX`.
+No cloud fallback.
+
+**Governance principles (fail-closed, non-negotiable):**
+
+- Acceptance comes **only** from the independent verifier (plus the visual gate in the runner, for Spark). Nothing "learned"
+  or "carried" relaxes acceptance (explicit, opt-in exception: *technical debt*, §3.3).
+- Frozen inputs: SPEC, tests, config, seed, limits and hash inventories; a hash-chained `governance.jsonl`; durable ledger and native
+  budget; **no automatic replay** of an uncertain native request.
+- Text written by the model does not enter a later prompt unless it went through the memory pipeline
+  (dream → schema review → full-SPEC check → fail-closed adoption). Prompts only receive facts observed by the controller.
+
+Two ways to run it (details in §8):
+
+| Mode | Command | When to use it |
+|---|---|---|
+| **B. Generic batch** | `bin/three_loop_batch.bash init/start/resume/status/doctor/discover/docker` | **The recommended path** for any project with a `threeloop.json` (`project` profile) and for the Spark validation (`spark` profile). Recovery rounds, restart from the best checkpoint, resumes across batches, L3 library, technical debt, metrics. `local` backend (venv, no Docker) or `docker`. |
+| **A. Native** | `bin/kowalski.bash three-loop check/run/status/resume` | One managed Kowalski session, one run, manual control. |
+
+Folder layout (see also `runs/spark-staged-…/LAYOUT.md`):
+
+| Where | What |
+|---|---|
+| `~/local-llm-workspace` | The original Kowalski (untouched). |
+| `~/LocalAI/kowalski-unified` | **The only working version** of the code (git, branch main). |
+| `~/LocalAI/runs/spark-staged-20261129T214829Z` | Scripts, plans, fixtures, `work/<batch>/…` with the **frozen copies** of the code and the evidence. Not a source of truth. |
+
+### 1.1 Flows and backends: what works with what
+
+Kowalski has two **flows**, selected by one field of `llmstack_config.json`, and several **backends** (model types).
+three-loop belongs to the new flow only.
+
+**Flows**
+
+| | **Managed flow** (new) | **Legacy flow** (old) |
+|---|---|---|
+| Selected by | `"schema_version": 2` and `"runtime_mode": "managed_local"` in `llmstack_config.json` | a config **without** `runtime_mode: managed_local` |
+| Entry points | `bash bin/launch_kowalski.bash` (starts the session + dashboard); `bash bin/kowalski.bash <command>` (same as `llmstack <command>`) | `llmstack serve / proxy / interactive / run` |
+| Chain | Claude CLI → Kowalski gateway (built-in Anthropic↔OpenAI adapter, native token counting, session ownership) → optional Headroom → private guard → backend | Claude Code → **CCR** (`ccr`, Claude Code Router) → Headroom `:8789` → backend started by Kowalski |
+| CCR | not used (the gateway replaces it) | required (`npm i -g @musistudio/claude-code-router`; the config is rendered into `~/.claude-code-router/config.json`) |
+| Commands | `run`/`serve`, `interactive`/`claude`, `loop`, `workflow`, `direct`, `three-loop`, `probe`, `chat`, `eval`, `dashboard`, `doctor`, `status`, `stop`, `cleanup-stale`, `profile`, `component`, `reasoning`, `model` | `serve`, `proxy`, `interactive`, `run`, `dashboard`, `doctor`, `model`, … |
+| three-loop | **yes** (`three-loop` command and the batch runner) | **no** |
+| Setup | main [README](README.md) | [INSTALL.md](INSTALL.md) |
+
+The managed flow is **not** only for three-loop: plain `interactive`/`claude` sessions, `loop`, `workflow`, `direct`, `probe`, `chat` and `eval`
+run through the same gateway. three-loop is one more command on top of it.
+
+**Backends** (the `type` of a model in `models`)
+
+| `type` | Who starts the server | Managed flow | Legacy flow | three-loop |
+|---|---|---|---|---|
+| `omlx` | **nobody in Kowalski**: oMLX is an external service you run (Kowalski attaches to it by PID + create time and never starts, restarts or stops it) | yes | **no** (the legacy validator does not accept the type; the adapter cannot build a serve command; the CCR provider has no Bearer key) | yes — the only backend used live (Qwen3.6 and Qwen4) |
+| `dflash`, `mlx`, `turboquant` | Kowalski starts the MLX server | accepted by the managed config | yes | native mode: allowed by the code, **not exercised** with three-loop |
+| `mlx_packed` (packed Bonsai), `llamacpp_iq2` (llama-server) | Kowalski starts the server | accepted by the managed config | accepted by the legacy validator | native mode: allowed by the code, **not exercised** with three-loop |
+
+three-loop modes and backends (details in §8):
+
+| three-loop mode | Backends | Flow |
+|---|---|---|
+| **A. Native** (`bash bin/kowalski.bash three-loop check/run/status/resume`) | no `type` check in the code (engine and runner are backend-agnostic); verified live **only with oMLX** | managed |
+| **B. Generic batch** (`bin/three_loop_batch.bash …`) | **oMLX only**: the runner requires `backend == omlx` with external ownership, an `api_model` and an API key file | managed (its own worker process; `docker` or `local` execution backend, §8.3–8.4) |
+
+Note the two different meanings of "backend" in this guide: the *model backend* above (oMLX, MLX, llama.cpp, …) and the batch runner's
+*execution backend* (`docker` or `local`: where the Claude CLI and the verifier run). The execution backend does not change the model backend.
+
+**How to use each**
+
+- **oMLX + three-loop (what this guide documents)**: start oMLX yourself, then use mode B (§8) or mode A (§8.9). Select the oMLX model with
+  `bash bin/kowalski.bash profile use omlx-64g --apply` (main README, "Complete profiles and component switches") while the session is stopped.
+- **Kowalski-launched backends (`dflash`, `mlx`, `turboquant`, `mlx_packed`, `llamacpp_iq2`) with the managed flow**: choose the model in
+  `llmstack_config.json` (`active_model`) or with `bash bin/kowalski.bash model use <name>`, start with `bash bin/launch_kowalski.bash`, then
+  `bash bin/kowalski.bash interactive` / `loop` / `workflow`. Switching to or from oMLX needs a complete saved profile (`profile save/use`) so that oMLX
+  settings do not leak into the other backend.
+- **Legacy flow (CCR)**: keep a config without `runtime_mode: managed_local` and follow [INSTALL.md](INSTALL.md) (`llmstack model use`, `serve`,
+  `interactive`, `run`). Only the legacy model types work there; oMLX and three-loop are not available. Do not mix the two: a config with
+  `runtime_mode: managed_local` always goes through the managed flow, even for `llmstack serve`.
+- **Headroom** is optional in both flows, but the managed flow starts it itself (`headroom.executable` in the profile, with Headroom's own CCR
+  retrieval features disabled, see the main README) whereas the legacy flow runs it as a separate process on `:8789`.
+
+---
+
+## 2. History: versions, experiments, results
+
+### 2.1 Controller versions
+
+| Revision | Content |
+|---|---|
+| base v3 (paired validation) | Wordfreq + Spark M1–M6 on Qwen3.6 and Qwen4, 12 turns, 49152 context. |
+| `2.12-loop-lifecycle` | Qwen4 adaptations: single-model plan, reuse of an already accepted Wordfreq run (`reuse_wordfreq`), recovery rounds (`max_rounds`), seed from the best product between rounds and between batches (`resume_from`), 65536 context with 8192 output, thinking on/off with a budget, **only the latest turn's reasoning** is resent, a single retry on an empty reply, Docker check, `.DS_Store` ignored, relay clean-up after a start-up failure, visual profile `qwen4-installed-current-v1` and flexible Booleans (`true/yes/1`, `false/no/0/null`). |
+| `2.13-l3-carry` | Seven changes C1–C7 (§3.1): cross-run L3 library, failure learning, best-checkpoint seeding, digest between attempts + symbol index, L2 fixes (`repeat_limit`, `strategy_switches`, attempts without edits), budget knobs (`max_turns` 12–60, `read_lines`), metrics + summarizer. |
+| `2.14-technical-debt` | Optional technical debt (§3.3) + resume fixes (chained resume, frozen helpers, checkpoints with inherited debt). |
+| `2.15-work-item-rotation` | Work-item rotation, "honest" (tool-aware) lessons, failure learning skipped when nothing was edited, embedded workspace (experimental) and handling of oMLX's `invalid_tool_call` (§3.4). |
+| `2.16-generic-batch` | The batch runner becomes generic: `project` profile (any `threeloop.json`), execution backend `docker` or `local` (venv, no container or relay), CLI `bin/three_loop_batch.bash` in the repository (init/start/resume/status/doctor/discover/docker), `micro-textkit` example, Dockerfile template (§3.5). |
+
+### 2.2 History of the Qwen4 batches (folder `work/qwen4-offline-NN`)
+
+| Batch | Outcome | Note |
+|---|---|---|
+| 05 | Wordfreq 15/15 accepted | Reused by all later batches (`--reuse-wordfreq qwen4-offline-05`). |
+| 13, 14 | M1 ok, M2 failed | |
+| 16 | M1: visual gate rejected | All tests passed but the renderer was never called (blank screen). |
+| 17 | blocked in M2 | Time limit / uncertain session. |
+| 18–20 | blocked at start | Docker down after the reboot; port 8766 held by an orphan relay. |
+| 21 | M1, M2 ok; M3 failed (35/41) | With recovery rounds; base for the later resumes. |
+| 22 | aborted | oMLX restart. |
+| 23 | M3 41/41 ok; **M4 51/52** (AC-4.7) failed after 3 rounds | First run with 2.13 (L3 library loaded from batch 21). |
+| 24, 25 | blocked | "Acceptance inputs do not match the frozen job" bug (resume of a resume). |
+| 26 | M4 still 51/52, 0 edits in 41 turns; blocked in round 3 | Native request not finished → uncertain session. |
+| 27, 28 | blocked | `verify_previous() takes 2 positional arguments but 3 were given` (helper frozen before 2.14). |
+| **29** | **M4 closed as `accepted_with_debt`** (AC-4.7 open); M5 53→59/64; round 3 blocked | First real use of debt. Block: tool-gate probe → Headroom 422. |
+| 30 | M5 stuck at 59/64 | Every attempt on the same work item (`speeds-overdrive`, AC-5.10). |
+| **31** | M5 **60/64** (AC-5.12 fixed thanks to rotation); blocked at attempt 8 | First oMLX `invalid_tool_call` in all the logs. |
+
+Open criteria after batch 31: AC-5.8, AC-5.10, AC-5.11 (M5) and AC-4.7 (M4 debt). M6 was not reached.
+
+---
+
+## 3. What was implemented (keys and defaults)
+
+All options are **optional and absent by default**: with all of them off, prompts and frozen digests are identical to the
+previous version (`tests/three_loop/test_golden_2_12.py`).
+
+### 3.1 Version 2.13 (C1–C7)
+
+| # | Feature | Where |
+|---|---|---|
+| C1 | **Cross-run L3 library**, append-only (`<lib>/<family>/<model>/vNNNN-<sha12>/`, hash-chained `index.jsonl`). A seed for every stage; promotion of what the run adopts. | `three_loop/l3_library.py`, runner |
+| C2 | **Failure learning**: one "dream" over a milestone that escalated (stagnation, attempt budget, no edits); recorded in `state.memory.failure_learning`, never in `log`. | `engine.py`, `memory.py` |
+| C3 | **Best-checkpoint seed** in retry rounds (`round_seed: best_checkpoint`) with re-checks of the evidence digest, the tree hash and the absence of regressions. | runner |
+| C4 | **Digest of the previous attempt** (observed facts only: stop, turns, tools, files read/written, diffstat, kept/discarded, verifier delta) and **symbol index** in the workspace map. | `engine.py`, `prompts.py` |
+| C5 | **L2 fixes**: `progress.repeat_limit` and `strategy_switches` are now honoured (the engine used a fixed 2 before); attempts cut by the turn cap without edits are distinguished (`turn_budget_no_edits`). | `engine.py` |
+| C6 | Knobs: `max_turns` 12–60, `read_lines` 10–400. | runner, `managed_config.py` |
+| C7 | Per-stage metrics in `result.json` and `summarize_three_loop_runs.py` (read-only). | `run_metrics.py`, `tools/summarize_three_loop_runs.py` |
+
+`threeloop.json` keys introduced (all absent by default):
+
+| Key | Meaning |
+|---|---|
+| `progress.noop_limit` (engine default 2) | Consecutive attempts without edits before a `turn_budget_no_edits` escalation. |
+| `memory.seed_store`, `seed_gate`, `seed_version`, `recheck_seed` | A memory store brought in from outside; `seed_gate` ∈ `accepted`/`failed_round` selects the header shown to the model; `recheck_seed` (true when there is a seed) re-checks it against the SPEC. |
+| `memory.learn_from_failures` | Failure learning (C2). |
+| `agent.attempt_digest`, `agent.symbol_index` | C4. |
+
+**Batch plan** keys (mode B only):
+`l3_carry` (false), `l3_library` (`<root>/l3-library`), `round_seed` (`predecessor`, alias `fresh`; `best_checkpoint`, alias `best`),
+`max_turns`, `read_lines` (40), `max_rounds` (1–5), `resume_from`, `reuse_wordfreq`, `prompt_aids`, `engine_options` (writes the keys above into every `threeloop.json`).
+
+### 3.2 Handling rounds and resumes (runner)
+
+- A failed stage is retried as a **new round** (new job, never a replay) up to `max_rounds`.
+- `resume_from` re-checks **all** the stages accepted by the previous batch against *their own* frozen evidence (including chains of resumes:
+  every stage is verified by the batch that produced it) and restarts from the best checkpoint of the first failed stage, even if the batch
+  stopped (`blocked`) before recording its row: it uses the rounds recorded in `recovery` **and the round that was running**
+  (`last_stage`), always with hash checks.
+
+### 3.3 Technical debt (2.14, opt-in)
+
+Plan key `debt`: absent/`false` = off; `true` or an object = on.
+
+| Threshold (object) | Default | Meaning |
+|---|---|---|
+| `max_per_stage` (1–5) | 2 | **New** criteria a stage may open as debt. |
+| `max_total` (1–10, ≥ `max_per_stage`) | 3 | Criteria open at once (new + inherited). |
+| `min_stage` (`M1`–`M6`) | `M3` | First stage that may carry debt. |
+
+Conditions (all of them): the stage job escalated for stagnation / attempt budget / no edits; the earlier stages are accepted; the new
+criteria belong to the stage and are not of class `visual`, `hook-contract`, `dom`, `quality`, `real-play`; **the same set of
+failing tests appears at the end of 2 consecutive rounds** (needs `max_rounds ≥ 2`; the evidence is re-read from disk);
+then the **visual gate** runs as usual (a rejection is a failed round, never debt).
+
+Effects: the stage becomes `accepted_with_debt` (never `accepted`); the next stage receives `progress.debt_ids` (frozen);
+the engine accepts a milestone that fails only those ids **while they are failing at the checkpoint** (a repaired debt cannot be
+broken again) and shows them as a "Technical debt" block (id, class, message; not an instruction). The batch can never
+end `completed` with open debt: it ends `completed_with_debt` (worker exit code 3). Debt is repaid simply by the test
+passing.
+
+### 3.4 Version 2.15
+
+| Feature | Key | Default |
+|---|---|---|
+| **Work-item rotation**: an attempt that does not improve the checkpoint counts as a stall for its work item; the next attempt targets the still-failing item with the fewest stalls (ties: definition order). The noop/repeat limits grow up to the number of still-failing items. | `agent.rotate_work_items` | off |
+| **Honest lessons**: the dream knows the executor's tools; without `Bash` it cannot advise running/probing anything or write about turns and budgets. | `memory.tool_aware_lessons` | off |
+| Failure learning is **skipped** if no attempt changed the workspace (`failure_learning = {status: skipped, reason: no_edits_observed}`). | — (with `learn_from_failures`) | — |
+| **Embedded workspace** (experimental): the workspace's text files, numbered like Read output, in every prompt. A file that does not fit the budget is left out whole and named. | `agent.embed_workspace`, `agent.embed_workspace_max_chars` | off, 70000 |
+| The plan's `engine_options` also accepts `rotate_work_items`, `tool_aware_lessons`, `embed_workspace`, `embed_workspace_max_chars`. | | |
+| **`CompletedRejection`**: an error declared by oMLX after the keepalive (`invalid_tool_call`, `incomplete_tool_call`) no longer makes the session "uncertain": budget settled as a known outcome, session usable, **a single** resubmission of the same request (event `completed_rejection_retry`); a second one in a row is fatal. | automatic | — |
+
+The cap of **8 attempts per milestone** (`ledger.validate_limits`) is a safety limit and was not changed: more attempts
+come from more rounds (`max_rounds` up to 5).
+
+---
+
+### 3.5 Version 2.16 — generic batch
+
+- **Runner profiles** (`plan.profile`): `spark` (unchanged: Wordfreq + stages M1–M6, visual gate) and `project` (new): the user's project is frozen in
+  `work/<batch>/source/project`; every job covers **all** milestones; job name `<batch>-<model>-project[-rN]`. Model labels are free in the
+  `project` profile (in the `spark` profile they stay `qwen4`/`qwen36`); the safety checks (no inline credentials, shared context and turns, start-up probes owned by the worker)
+  stay, those specific to the Spark validation (64 GiB, mandatory Headroom, fixed model ids) apply only to `spark`.
+- **Execution backend** (`plan.execution`): `docker` (the historical default: container + host relay + `/work`,`/fixtures`,`/state` paths) or `local` (the venv's python from the frozen
+  controller copy, host paths, direct oMLX, no relay). The native identity is the relay's (docker) or the direct listener's (local).
+- **Rounds, checkpoints, resumes and debt in the `project` profile**: see §8.7. Resumes also from a batch that stopped in the middle of a job (`last_stage`).
+- **CLI** `llmstack/tools/three_loop_batch.py` (+ `bin/three_loop_batch.bash`): batch file → plan; read-only `doctor`; `discover` for the `model` block; `docker` to
+  build/start the container; it replaces `replay_qwen4_only.py`, `retry_qwen4_m1.sh` and `check_qwen4_settings.sh` (which stay in the runs folder only as history).
+- New plan keys: `profile`, `project.config`, `execution`, `budget`; engine options exposed in `engine_options`: `workspace_map`, `embed_spec`.
+
+## 4. Tests
+
+Running them (always use `python -m pytest`, otherwise `from tests…` does not resolve):
+
+```bash
+cd /Users/enricopapalini/LocalAI/kowalski-unified
+env/bin/python -m pytest tests/three_loop -q -p no:cacheprovider     # engine, runner, memory, batch CLI (≈1300 tests, ~35 s)
+env/bin/python -m pytest tests -q -p no:cacheprovider                 # everything (2865 passed, ~2.5 min)
+```
+
+State: **all tests pass** (2865). Two audit tests (`tests/audit/test_backend_dashboard.py::test_all_native_reasoning_fields_refused_in_non_thinking_mode[reasoning|thinking]`)
+were already failing on the base code: they expected the "Unexpected reasoning" error and received "Unsupported native reasoning representation". Root cause:
+`protocol.openai_to_anthropic` judged the *representation* (`reasoning`/`thinking` are not supported) **before** looking at the mode, so in
+non-thinking mode a reasoning field other than `reasoning_content` was classified as an "unsupported representation" instead of as unexpected
+reasoning. Now, without thinking, any non-empty reasoning field is "Unexpected reasoning in the non-thinking baseline"; with thinking the
+previous rules still hold (only `reasoning_content` is supported). Tests added in `tests/m4/test_reasoning_history_and_empty_retry.py`.
+
+Method followed:
+
+- **Red → green**: every new behaviour has a test that fails on the previous code (copying the tests into a `git archive HEAD` tree
+  under `/tmp/head_tree`) and passes on the new one.
+- **Golden test** (`test_golden_2_12.py`, `golden_2_12.json`): with every option off, prompts and frozen digests stay byte-identical.
+- **Manual mutation testing**: for the most delicate parts (engine/debt waiver, `accepted()`, rotation, `CompletedRejection`) targeted
+  defects were introduced and at least one test was verified to fail. The only survivor: a check that is redundant by construction.
+- Read-only checks on the real archive (e.g. simulating a resume from an existing batch) before every relaunch.
+- Main test files: `test_l2_progress`, `test_attempt_digest`, `test_l3_library`, `test_l3_seed`, `test_l3_runner`,
+  `test_failure_learning`, `test_round_seed_checkpoint`, `test_budget_knobs`, `test_metrics_summarizer`, `test_chained_resume`,
+  `test_debt_engine|policy|prepare|runner`, `test_work_item_rotation`, `test_project_profile`, `test_project_rounds`, `test_project_run_job`,
+  `test_batch_cli`, `test_micro_example`, `tests/m4/test_completed_rejection.py`, `tests/audit/test_completed_rejection_engine.py`,
+  `tests/m4/test_reasoning_history_and_empty_retry.py`.
+
+---
+
+## 5. Errors met and fixes
+
+| # | Symptom | Cause | Fix |
+|---|---|---|---|
+| 1 | M1 stopped after 5 attempts | No recovery between rounds | Recovery rounds (`max_rounds`), seed from the best product. |
+| 2 | Visual gate rejected pages that passed all tests | Renderer defined but never called | Generic round hints (later made less intrusive) and a visual rejection is never reseeded. |
+| 3 | `check_spark_visual` rejected `"True"`, `yes`, `1` | Boolean parsing too strict | `true/yes/1` and `false/no/0/null` accepted. |
+| 4 | Context saturated by old reasoning | All `reasoning_content` resent | `reasoning_history = latest`. |
+| 5 | An empty reply (reasoning only) was fatal | Session poisoned at the first empty reply | `EmptyCompletionError` with a single retry. |
+| 6 | Batches 18–20 did not start | Docker down, orphan relay on port 8766 | `check_container()`, relay clean-up only for pre-loop failures. |
+| 7 | `repeat_limit=3` had no effect | The engine used a fixed 2 | C5 (declared as a behaviour change for Spark). |
+| 8 | `preparation.json` with a stale `seed_sha256` | Seed replaced after preparation | Updated when the seed is a checkpoint. |
+| 9 | Batches 24/25: "Acceptance inputs do not match the frozen job" | Resume of a resume: reused stages had to be verified by the batch that produced them | `lineage_worker()`: every reused stage is re-checked against the evidence of its originating batch. |
+| 10 | M4 stuck at 51/52 for 40+ turns with no edits | AC-4.7: a drone "snap" at (13,10) moves 0.63 tile in one tick (>14/60+0.1); the model did not see the number | Diagnosis (`/tmp`), then *technical debt* to proceed; no hint to the model. |
+| 11 | Batches 27/28: `verify_previous() takes 2 positional arguments but 3 were given` | The `prepare_stage.py` helper frozen in old batches does not know about debt | The extra argument is passed only when there is debt. |
+| 12 | Resume lost the 51/52 checkpoint | "No-progress" rounds rejected; the blocked batch did not record the stage's row | `require_progress=False` on resume; use of `recovery` and `last_stage` (interrupted round), with hash checks. |
+| 13 | M5 checkpoint rejected as "earlier milestone failure" | AC-4.7 (M4) is inherited debt | Inherited ids (`frozen-inputs.debt_inherited`) do not count as a regression. |
+| 14 | Batch 29 round 3 blocked | Tool-gate probe → empty reply → Headroom 422 → the runner recognises a "readiness rejection" only for Wordfreq | **Open**: relaunch; option to extend the rule to Spark stages (not done). |
+| 15 | Batch 30: 8 attempts/3 rounds on the same criterion | The prompt is always scoped to the *first* work item with a failure; AC-5.10 has the most opaque message; AC-5.8/5.11/5.12 never tried | Work-item rotation (2.15); AC-5.12 fixed in batch 31. |
+| 16 | Memory lessons saying "run a scripted probe" | The executor has no Bash; dreams of failed rounds described the process, not the code | `tool_aware_lessons`; failure learning skipped without edits. |
+| 17 | Batch 31 blocked at attempt 8 ("Managed session is unowned, busy, or uncertain") | **Not memory/OOM**: oMLX finished the generation, rejected a malformed tool call (`invalid_tool_call`) and, with the keepalive already sent (HTTP 200), put the error in the body; the adapter read it as a "model mismatch" (502) → gateway: uncertain state, pending budget | `CompletedRejection` (§3.4): correct classification, budget settled, one retry. |
+| 18 | Two audit tests failing since the base code (`...refused_in_non_thinking_mode[reasoning\|thinking]`) | The reasoning representation was judged before the mode | `protocol.openai_to_anthropic`: without thinking every reasoning field is "Unexpected reasoning" (§4). |
+
+How to tell a memory problem from a protocol one: `ps -p <oMLX pid>` (alive? RSS), `vm_stat`/`memory_pressure`,
+`~/.omlx/logs/server.log` (look for `Tool call generation failed`, `JSON keepalive request failed`, `memory`), `~/.omlx/logs/crash.log`,
+`<job>/relay-audit.jsonl` (`http.end` with `http_status`).
+
+---
+
+## 6. Current state and known limits
+
+- **M5 open**: 60/64 (AC-5.8, 5.10, 5.11 + debt AC-4.7). M6 not reached. Honest estimate: M5 may close, perhaps with AC-5.10 as debt;
+  M6 (UI, audio, persistence, 20 criteria) is the unknown and will probably bring more debt.
+- Rotation and the other 2.15 options are verified by tests and by batch 31 (rotation worked), but `embed_workspace` **has not been
+  tried live**: on M5 `sim.js` alone is ~52k numbered characters; you need `EMBED_CHARS≥100000` (≈31k tokens out of a 57k window) and
+  there is a risk of overflowing the context. A possible unverified problem: Claude Code's `Edit` may require a previous `Read`.
+- `CompletedRejection` is proven by tests and by the oMLX source (`server.py`, `_ToolCallGenerationError`), not by a real recording of the body.
+- Pre-engine "readiness rejections" are recognised only for Wordfreq: a failed tool-gate probe at the start of a Spark stage blocks the batch.
+- The "constant" rounds required by debt must be inside the same batch (rounds of earlier batches do not count).
+- The **`project` profile**, the **`local` backend** and the **generic CLI** are covered by offline tests (≈1300 tests in the `three_loop` package) and by the trial on the micro
+  project reported in §8.10; the `docker` backend for `project` projects is proven only offline (the Spark jobs in Docker were run live with the earlier code).
+- The Dockerfile (`docker/three-loop/Dockerfile`) is a template reconstructed from the image that was used, **not rebuilt** nor tried in this session.
+- In the `local` backend the relay's ledger (`relay-state.json`) is missing; native uncertainty is tracked only by the gateway and the native budget.
+- The `project` profile has no visual gate: for projects with a UI you need a verifier that also checks the look.
+
+---
+
+## 7. Guide 1 — Writing the specification for a project from scratch
+
+A three-loop project is a **frozen** folder (the agent does not see it and cannot modify it):
+
+```
+my-project/
+├── threeloop.json        # configuration (see below)
+├── SPEC.md               # specification: milestones and criteria (the model's only source of truth)
+├── seed/                 # starting point of the workspace (usually just a README)
+└── hidden_tests/         # independent verifier (the model never sees it)
+```
+
+The run folder (`run_dir`) must be **outside** the Kowalski checkout, `~` and the project folder; the candidate is always `run_dir/workspace`.
+
+### 7.1 SPEC.md
+
+Parser rules (`reference/spec.py`, configurable in `threeloop.json → milestones`):
+
+- A milestone is a heading `## M1 — Title` (level 2–4; separator `—`, `–`, `-` or `:`). Its body runs to the next heading of the same or higher level. A duplicate id is an error.
+- A **criterion** is a line starting with `- **AC-<m>.<n>** text` (regex `^\s*[-*]\s+\*\*(AC-[\w.]+)\*\*`). Ids must be unique.
+- Milestones are **cumulative**: the N-th milestone's verifier also runs the earlier milestones' tests (so regressions show up).
+
+Skeleton:
+
+```markdown
+# project-name — specification
+
+Constraints that hold for every milestone (language, no external dependencies, folder structure, public interface…).
+
+## M1 — Foundations
+Short description.
+
+- **AC-1.1** `parse("a,b")` returns `["a", "b"]`.
+- **AC-1.2** `parse("")` returns `[]` and never raises.
+
+## M2 — Next feature
+- **AC-2.1** …
+```
+
+Lessons from the experiments (to apply *when designing the specification and the tests*, not as hints to the model while it runs):
+
+1. **Every criterion must be mechanically verifiable by a test**, with numeric values and explicit tolerances
+   (`±1 tick`, `1e-6`), not adjectives ("smooth", "correct").
+2. **Declare the observable interface first** (for a game: a `window.SparkRun` hook with `getState()`, `step(n)`, `reset()`, `input()`,
+   `debug.*`; fixed-tick time; seeded RNG). Tests drive the hook, not the DOM: they are deterministic and independent of internal names.
+3. **One milestone = 10–20 criteria**, grouped into coherent subsystems (see *work items*). Too many criteria per milestone
+   or criteria coupled to very different states make the model stall.
+4. **Keep the cumulative SPEC under ~40 KB** (the Spark preparer embeds it in the prompt only if ≤ 40,000 bytes): the local model has a 65k-token window.
+5. **Test failure messages are the only signal the model receives.** An opaque message
+   (`bitsRemaining: expected 20, got 19`) blocked 11 attempts and 3 rounds; one that says *what the test did* and *what was observed*
+   in domain terms (`after eating 1 bit with 21 left: expected 20 left, found 19`) is far more useful. Write short `expected/found` messages (≤ 600 characters; test and workspace paths are masked by the controller).
+6. **One test per criterion, with id = the criterion's id** (so failures and regressions map 1:1) and a `cls` (class) field for every test:
+   `rules`, `scoring`, `movement`, `timing`, `geometry`, `ai`, `input`, `audio`, `persistence` may become technical debt;
+   `visual`, `hook-contract`, `dom`, `quality`, `real-play` may not (see §3.3).
+7. **The baseline must fail**: on the seed every test must fail (the controller records the id→milestone matrix and refuses identity changes).
+8. **Self-tests and negative controls** for the verifier itself (in the Spark fixtures: `selftest.mjs`, `negative-controls.mjs`): a test that always passes is worse than no test.
+9. **Avoid depending on internal function or file names**: "Do not assume internal filenames" is in the agent's rules.
+10. **Group criteria into work items** (3–6 per milestone, in dependency order): each item is a small assignment with focused instructions; with
+    `agent.rotate_work_items` a blocked item is set aside. Each item: `id`, `title`, `milestone`, `criteria` (existing ids), `instructions`.
+11. **M1's seed is documentation only** (a README); later milestones start from the previous one's accepted product.
+12. If the project has a visual part, plan a **separate visual check** (in the Spark runner: 5 image reviews, one of them a negative control).
+
+### 7.2 hidden_tests and the verifier
+
+Any runner works if it writes **JUnit XML** (pytest `--junitxml`, Jest, Vitest, go-junit-report, Surefire, Gradle) or the small
+**JSON**:
+
+```json
+{"results": [{"id": "AC-1.1", "milestone": "M1", "pass": false, "message": "expected …, found …", "details": "…", "cls": "rules"}]}
+```
+
+The test→milestone map uses a regex over file/class/name (`verify.milestone_from`; e.g. `(?i)test_(m\d+)_` for `test_m1_*.py` files).
+Placeholders in the command (`verify.command`): `{python}`, `{unittest_runner}` (the bundled unittest→JUnit runner), `{tests}`, `{report}`,
+`{workspace}`, `{milestones}`, `{artifacts}` (a persistent folder outside the throwaway copy). The verifier runs on a **copy** of the workspace.
+
+Minimal example (Wordfreq style, Python `unittest`; the real files are in `examples/three-loop/wordfreq/hidden_tests/`): `_support.py`
+provides `api(name)` (imports the package from the workspace and produces a clear message if it is missing) and `Case` (`expected/found` messages
+instead of the generic `x != y`); `test_m1_tokenize.py`:
+
+```python
+"""M1 — Tokenizer."""
+from _support import Case, api
+
+class TestTokenize(Case):
+    def check(self, text, expected, ac):
+        got = api("tokenize")(text)
+        self.assertEqual(got, expected, f"tokenize({text!r}) returned {got!r}, expected {expected!r} ({ac})")
+
+    def test_ac_1_1_lowercase(self):          # the file name test_m1_*.py maps it to milestone M1 (verify.milestone_from)
+        self.check("Hello World", ["hello", "world"], "AC-1.1: words are lower-cased")
+```
+
+The message says *which function*, *with which input*, *what came back*, *what was expected* and *which criterion*: in the loop it is the model's only
+view of the test. The test id becomes `test_m1_tokenize.TestTokenize.test_ac_1_1_lowercase`.
+
+For web/browser projects see the Spark fixture (`examples/three-loop/spark-run-2d/acceptance/run.mjs`: Node + Playwright, JSON report,
+`--milestones M1,…,Mk`, evidence screenshots).
+
+### 7.3 threeloop.json
+
+Unknown keys are **rejected** (a typo must not disable a safeguard). Paths are relative to the file's folder.
+Commented skeleton (start from the example `examples/three-loop/wordfreq/threeloop.json`):
+
+```json
+{
+  "project": "my-project",
+  "context": "one sentence describing the project for the model",
+  "spec": "SPEC.md",
+  "seed": "seed",
+  "milestones": {
+    "heading": "^(#{2,4})\\s+(M\\d+)\\s*(?:—|–|-|:)\\s*(.+?)\\s*$",
+    "criterion": "^\\s*[-*]\\s+\\*\\*(AC-[\\w.]+)\\*\\*"
+  },
+  "verify": {
+    "tests": "hidden_tests",
+    "command": ["{python}", "{unittest_runner}", "--tests", "{tests}", "--out", "{report}"],
+    "report": "junit",
+    "milestone_from": "(?i)test_(m\\d+)_",
+    "timeout_s": 120
+  },
+  "agent": {
+    "tools": "Read,Write,Edit,Glob,Grep",
+    "per_call_timeout_s": 1800,
+    "rules": ["Short, concrete project rules (what the deliverable is, what not to do)."],
+    "work_items": [],
+    "attempt_digest": true,
+    "symbol_index": true,
+    "rotate_work_items": true
+  },
+  "budget": { "max_attempts_per_milestone": 8 },
+  "progress": { "plateau_limit": 8, "repeat_limit": 3, "strategy_switches": 1, "noop_limit": 3 },
+  "memory": {
+    "enabled": true,
+    "spec_check": true,
+    "learn_from_failures": true,
+    "tool_aware_lessons": true
+  }
+}
+```
+
+Notes: `agent.symbol_index` takes effect with `agent.workspace_map: true`; `workspace_map` and `embed_spec` appear in the Spark preparer
+(`prepare_stage.py`, option `prompt_aids`). The USD fields (`total_usd`, `per_call_budget_usd`…) inherited from the reference control **nothing**.
+`max_attempts_per_milestone` ≤ 8.
+
+### 7.4 Checklist before the first launch
+
+- [ ] The SPEC has at least one milestone, unique ids, criteria with numeric tolerances, a declared public interface.
+- [ ] `three-loop check` (§8) shows the expected milestones and an **all-failing** baseline, with `unmapped: 0`.
+- [ ] Every test has an understandable `expected/found` message; classes are assigned.
+- [ ] Tests are deterministic (seed, tick-based time, no network/clock) and stable over 3 runs.
+- [ ] A hand-written *reference implementation* passes all of them (otherwise you are asking the model for the impossible).
+- [ ] The work items cover every criterion of every milestone.
+
+---
+
+## 8. Guide 2 — Running three-loop locally on a new project
+
+### 8.1 Which mode to use
+
+| Mode | Command | When |
+|---|---|---|
+| **B. Generic batch** (recommended) | `bin/three_loop_batch.bash init/start/resume/status/doctor/discover/docker` | Any project with a `threeloop.json`. Recovery rounds, restart from the best checkpoint, resumes across batches, L3 library, technical debt, metrics. **`local`** backend (venv, no Docker) or **`docker`**. `project` profile (any project) or `spark` (the Wordfreq + Spark Run 2D validation). |
+| **A. Native** | `bin/kowalski.bash three-loop check/run/status/resume` | One managed Kowalski session, a single run, manual control (see §8.9). No recovery rounds or debt. |
+
+In short: **for a new project use mode B with `profile: project` and `execution.backend: local`**, unless you need a container's isolation.
+
+### 8.2 Common prerequisites
+
+- macOS with **oMLX running** and the model loaded (in our case `mlx-community--Qwen4-35B-A3B-4bit`).
+- **Claude Code CLI** (needs Node ≥ 22) for L1 coding.
+- The **repository venv** (`env/`) with the `llmstack` dependencies (`rich`, `psutil`).
+- Optional: **Headroom** (request compression, in a separate venv) and, only for browser verifiers, Node + Playwright + Chromium.
+
+### 8.3 Setting up the local environment (`local` backend, no Docker)
+
+```bash
+cd /Users/enricopapalini/LocalAI/kowalski-unified
+bash bin/install_kowalski.bash                          # creates env/ (see INSTALL.md)
+env/bin/python -c "import llmstack, psutil, rich; print('ok')"
+brew install node@22 && npm install -g @anthropic-ai/claude-code    # if missing; then: which claude
+# optional, Headroom in an isolated venv (INSTALL.md): ~/headroom-env/bin/headroom
+# optional, browser verifiers: npm install playwright and a Chromium (variable PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+# to pass with "execution": {"backend": "local", "env": {...}} in the batch file)
+bin/three_loop_batch.bash doctor my-batch.json          # checks everything, read-only (see §8.6)
+```
+
+How it works: the job launches `llmstack serve/status/loop/stop` with the **venv's python** from the frozen copy of the controller
+(`work/controller-<job>`), with host paths, and the gateway talks **directly** to oMLX (`local` transport,
+`http://127.0.0.1:8000/v1`). Neither the container nor the host relay is needed.
+
+What changes compared with Docker (worth knowing):
+
+- **Weaker isolation**: no bridge network, no non-root user, no `--cap-drop ALL`, no RAM limit. The Claude CLI runs with your permissions
+  (still limited by the `--safe-mode --restricted` launcher and by the `Read/Write/Edit/Glob/Grep` tools only, but with no operating-system
+  sandbox). If the project or its verifier is not trusted, use Docker.
+- **No relay**: `host-state-<job>/relay-state.json` is missing, i.e. the relay's ledger that marks an unfinished native operation
+  as "uncertain". Uncertainty is still tracked by the gateway (the "poisoned" session) and by the native budget, and the runner enforces it
+  the same way (status `blocked`, no replay).
+- **Host ports used**: gateway 8790, inference 8787 and, with Headroom, 8789/8788. If another Kowalski session holds them, `doctor` reports it.
+- oMLX's native identity (pid + create_time of the listener on 8000) is recorded and re-checked as in Docker mode.
+
+### 8.4 Setting up Docker (`docker` backend)
+
+When to use it: isolating the coding and the verifier (bridge network, `--cap-drop ALL`, 4 GiB of RAM, non-root user, only `/work`,
+`/fixtures`, `/state` mounted), or verifiers with dependencies you do not want on the host. It is the backend of the `spark` profile.
+
+What the container holds (verified on the experiment's container): Python 3.12 with `rich`, `psutil`, `pytest`, `playwright`; Node 22;
+Chromium; Claude Code CLI (2.1.332); a non-root user with `HOME=/work/home`. oMLX stays on the host: the container reaches it through a
+**host relay** (`llmstack.omlx_host`, port 8766, started by the runner for every job) at `host.docker.internal`.
+
+```bash
+# 1. batch file with execution: {"backend": "docker", "container": "three-loop"}  (see §8.5)
+# 2. print the commands (runs nothing)
+bin/three_loop_batch.bash docker my-batch.json --image three-loop:local
+# 3. build the image from the template and start the container (only with --apply)
+bin/three_loop_batch.bash docker my-batch.json --apply build
+bin/three_loop_batch.bash docker my-batch.json --apply run
+bin/three_loop_batch.bash doctor my-batch.json          # checks container, python/claude inside, port 8766
+```
+
+- The **Dockerfile** is `docker/three-loop/Dockerfile`: a *reconstructed template* of the image that was used (not rebuilt from this file: compare it
+  with your machine; for projects without a browser you can drop Chromium/Playwright).
+- `docker run` uses: `--user <uid>:<gid>`, `--cap-drop ALL`, `--memory 4g`, `--add-host host.docker.internal:host-gateway`, the mounts
+  `<root>/work:/work`, `<root>/fixtures:/fixtures`, `<root>/state:/state`, `<root>/client-secret:/run/secrets:ro` and `HOME=/work/home`.
+  `init`/`start` create the folders, `work/home` and the relay key `<root>/client-secret/relay.key` (mode 600, once only).
+- **Headroom in the container** (optional): a venv in `<root>/work/headroom-runtime` (`docker exec <container> python -m venv /work/headroom-runtime`
+  and `/work/headroom-runtime/bin/pip install 'headroom-ai[proxy,code]==0.27.0'`, with the tokenizer cache as in the main README);
+  in the batch file `"headroom": {"executable": "/work/headroom-runtime/bin/headroom"}` (a path **inside** the container). Without `headroom` it is not used.
+- **Browser verifiers**: `NODE_PATH=/work/tools/node_modules` and `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium` are already passed to the commands;
+  install Playwright in `<root>/work/tools` (`docker exec -w /work/tools <container> npm install playwright`).
+- After a Mac reboot: Docker Desktop, then `docker start <container>` (the runner fails immediately and clearly if it is not running).
+
+### 8.5 Describing the batch: the batch file
+
+A single JSON file (keys starting with `_` are comments). Full example: `examples/three-loop/micro-textkit/batch.example.json`;
+for Spark: `examples/three-loop/spark-run-2d/batch.example.json`. Relative paths are relative to the batch file.
+
+| Key | Meaning |
+|---|---|
+| `root` | Runs folder (created if missing): `work/`, `fixtures/`, `state/`, `plans/`, `record-command.sh` (command journal). Outside the checkout. |
+| `profile` | `project` (default: any project) or `spark`. |
+| `project` | `project` only: the `threeloop.json` (or its folder). It is **frozen** together with the controller. |
+| `execution` | `{"backend": "local"}` (default) or `{"backend": "docker", "container": "name"}`; optional `container_python`, `env` (extra variables for the commands). |
+| `python` | Python that runs the worker (default: the repo's `env/bin/python`). |
+| `name_prefix` | Prefix of the batch names (`<prefix>-NN`); default: the project folder's name. |
+| `model` | `api_model`, `target` (weights snapshot), `api_key_file` (the oMLX key file), optional `label`, `base_url`, `tokenizer_path`, `text_only`, `sampling`, `thinking` (on/off), `thinking_budget_tokens`, `context_tokens` (65536), `output_tokens` (8192), `max_turns` (20), `source`, `description`. |
+| `headroom` | `{"executable": "...", "port", "guard_port", "code_aware"}`; absent = no Headroom. |
+| `resources` | Overrides the resource profile (default: 64 GiB, OS reserve 8, native limit 50). For 16 GiB of RAM set `target_ram_gib` and consistent values (allowed contexts 4096/8192). |
+| `options` | Batch options (§8.6); command-line flags override them. |
+
+To get a ready `model` block from oMLX (it reads `~/.omlx/settings.json`; it writes the key file only with `--write-key`, mode 600):
+
+```bash
+bin/three_loop_batch.bash discover                                   # lists the models
+bin/three_loop_batch.bash discover --model mlx-community--Qwen4-35B-A3B-4bit --write-key --key-file ~/.config/three-loop/omlx.key
+```
+
+### 8.6 Commands and options
+
+```bash
+bin/three_loop_batch.bash doctor  BATCH.json          # read-only: venv, claude, oMLX, model, ports, project/SPEC, orphans
+bin/three_loop_batch.bash init    BATCH.json          # writes only the plan  <root>/plans/<name>.json
+bin/three_loop_batch.bash start   BATCH.json          # plan + freeze + launch the worker and WAIT
+bin/three_loop_batch.bash resume  BATCH.json --from <batch>      # a new batch that continues an earlier one
+bin/three_loop_batch.bash status  BATCH.json [--name <batch>]    # summary + suggested next step
+```
+
+Options (recommended defaults; precedence: default < the batch file's `options` < flag). The flag names replace the variables of the old
+wrappers `retry_qwen4_m1.sh` / `replay_qwen4_only.py`:
+
+| Flag (`options`) | Default | Old variable | Meaning |
+|---|---|---|---|
+| `--max-rounds` (`max_rounds`) | 3 | `MAX_ROUNDS` | Rounds per stalled milestone (1–5). |
+| `--round-seed` | `best_checkpoint` | `ROUND_SEED` | The retry round restarts from the best checkpoint (alias `best`); `predecessor`/`fresh` from the starting seed. |
+| `--l3-carry on/off`, `--l3-library` | on | `L3_CARRY`, `L3_LIBRARY` | Cross-run L3 library. |
+| `--read-lines` | 40 | `READ_LINES` | Per-Read line limit stated in the rules. |
+| `--max-turns` | 20 | `MAX_TURNS` | Turns per conversation (1–60). |
+| `--debt on/off`, `--debt-max-per-stage`, `--debt-max-total`, `--debt-min-stage` | on, 2, 3, third milestone | `DEBT*` | Technical debt (§3.3). |
+| `--attempt-digest`, `--symbol-index`, `--learn-from-failures`, `--rotate-work-items`, `--tool-aware-lessons` | on | same names | Engine options 2.13–2.15 (`--embed-workspace` off). |
+| `--workspace-map`, `--embed-spec` | on / on if the SPEC ≤ 40 kB | `PROMPT_AIDS` | Workspace map and SPEC in the prompt (`project` profile). |
+| `--noop-limit` | 3 | `NOOP_LIMIT` | Consecutive attempts without edits before escalation. |
+| `--reuse-wordfreq`, `--prompt-aids` | — | `reuse-wordfreq` | `spark` profile only. |
+| `--name`, `--resume-from` | auto `<prefix>-NN` | `RESUME_FROM` | Batch name / batch to continue. |
+
+In the batch file you can also set `options.budget` = `{"max_native_calls", "max_total_tokens", "max_run_seconds"}` per job (defaults 400 / 12,000,000 / 14,400 s;
+maximums 10,000 / 100,000,000 / 86,400).
+
+### 8.7 The `project` profile: how it behaves
+
+- **One job per round, all milestones together.** The engine walks M1…Mn; the cumulative tests protect the milestones already passed. The job ends
+  `completed` (everything accepted) or `escalated` at the first stalled milestone.
+- **Recovery rounds**: an escalated job opens a new round, seeded with the **best checkpoint** of that milestone (with all the hash checks
+  and no regressions on earlier milestones). `max_rounds` counts the stalled jobs on the **same milestone**; an escalation on a later
+  milestone resets the count.
+- **Technical debt** (when on): two consecutive rounds with the same set of failing tests at an eligible milestone → the criteria become
+  `progress.debt_ids` of the next job (frozen in the fixture, with the *link* that justifies them in `frozen-inputs`), which accepts the milestone
+  with those criteria still failing and carries on. The completed job is verified by the runner (`accepted()`), which **rebuilds the whole debt chain**
+  from the earlier rounds' evidence. Outcome: `accepted_with_debt` → batch `completed_with_debt` (exit 3); `completed` only with zero debt.
+- **No visual gate** (it belongs to the `spark` profile); the project's verifier is the sole authority.
+- `result.json`: `project` (outcome per model), `project_jobs` (one record per job: status, milestone, failing criteria, summary hash, any debt opened),
+  `recovery`, `metrics`, `l3`, `controller_revision`, `settings`.
+- Resumes (`resume`) also work if the batch stopped in the middle of a job: the interrupted job's checkpoint is used, re-checked with its hashes.
+
+### 8.8 Worked example: the `textkit` micro project
+
+`examples/three-loop/micro-textkit/`: a 3-milestone Python package (slug, word-wrap, CLI), 11 criteria, 12 hidden tests, with work items;
+a reference solution in the repository's tests shows that the tests are satisfiable and that the seed fails all of them.
+
+```bash
+cd /Users/enricopapalini/LocalAI/kowalski-unified
+cp examples/three-loop/micro-textkit/batch.example.json ~/micro.batch.json      # then edit root, model.target, api_key_file
+bin/three_loop_batch.bash discover --model mlx-community--Qwen4-35B-A3B-4bit --write-key --key-file ~/.config/three-loop/omlx.key
+bin/three_loop_batch.bash doctor ~/micro.batch.json
+bin/three_loop_batch.bash start  ~/micro.batch.json         # waits; in another terminal:  ... status ~/micro.batch.json
+```
+
+The results of the live trial (section 8.10) are reported below.
+
+### 8.9 Mode A — native commands (one session, one run)
+
+1. **Save the current profile** and prepare a dedicated one (see the main README, three-loop section). In the common file:
+
+```json
+{
+  "dev_root": "../runs/my-project/workspace",
+  "loop_mode": "plan",
+  "workflow": {
+    "engine": "three_loop",
+    "startup": "serve",
+    "workspace_approved": true,
+    "allow_agent_edits": true,
+    "allow_verification_code": true,
+    "stop_server_on_complete": false,
+    "three_loop": {
+      "project_config": "../projects/my-project/threeloop.json",
+      "run_dir": "../runs/my-project",
+      "max_run_seconds": 14400,
+      "max_native_calls": 400,
+      "max_total_tokens": 12000000,
+      "max_attempts": 8
+    }
+  },
+  "claude": { "max_turns": 20, "tools": ["Read", "Edit", "Write", "Glob", "Grep"] }
+}
+```
+
+   - `dev_root` **must** be `run_dir/workspace`; `run_dir` new, outside the checkout, disjoint from project/tests/spec.
+   - All six `three_loop` fields are required; limits: ≤ 86,400 s, ≤ 10,000 native calls, ≤ 100,000,000 tokens, ≤ 8 attempts per milestone.
+   - Set the approval flags **only after** reviewing the workspace and the verifier.
+2. **Inspect without the model** (0 calls): `bash bin/kowalski.bash three-loop check` runs the verifier on the seed.
+3. **Start the session** (Terminal A: `bash bin/launch_kowalski.bash`) and the run (Terminal B: `bash bin/kowalski.bash three-loop run`; `status`; `resume`).
+4. **Monitoring**: dashboard, `run_dir/state.json`, `run_dir/episodes/<Mx>/attempt_NN/`, `governance.jsonl`, `native-budget.json`.
+5. **Outcome**: `completed` → verified product in `run_dir/product`.
+
+In mode A the 2.13–2.15 options are `threeloop.json` keys (`agent.attempt_digest`, `agent.symbol_index`, `agent.rotate_work_items`, `memory.learn_from_failures`,
+`memory.tool_aware_lessons`, `progress.noop_limit`, …); `max_rounds`, `round_seed`, the L3 library, `resume_from` and `debt` belong **only** to mode B.
+
+### 8.10 Live trial of mode B on the micro project
+
+_(to be completed after the run: see the end of the document — "Trial log")._
+
+---
+
+## 9. Guide 3 — Continuing the run after an error
+
+### 9.1 Rules that always apply
+
+1. **Never** delete, rewrite or reuse run/batch folders: "Old evidence is never reused or reset". Every restart creates a new job/batch.
+2. **No automatic replay** of an uncertain native request: if a job is `uncertain`, restart it deliberately (new job); do not "unblock" it.
+3. Orphan processes (relay, managed session) are **preserved** by the controller when the state is uncertain: stopping them is the operator's decision.
+4. A batch name is never reused; the tool picks the first free one.
+
+### 9.2 Diagnosis
+
+With the generic batch: `bin/three_loop_batch.bash status BATCH.json [--name <batch>]` (summary, last job, error and a **suggested next step**) and
+`bin/three_loop_batch.bash doctor BATCH.json` (environment, oMLX, ports, **orphan processes**). For the details:
+
+```bash
+R=<root>/work                                                   # the batch file's work folder
+python3 -c "import json;d=json.load(open('$R/<batch>/result.json'));print({k:v for k,v in d.items() if k not in('spark','wordfreq','project','metrics','l3')})"
+tail -20 $R/<batch>/worker.log
+cat  $R/<job>/loop-exit.json ; ls $R/<job>/                      # job = the last `last_stage.work`
+tail -c 1500 $R/<job>/gateway.log
+grep -v "MTP\|Cache phase\|prefix cache\|Prefix cache\|Reserved" ~/.omlx/logs/server.log | tail -30   # oMLX side
+```
+
+Evidence of an attempt: `<job>/<stage>/episodes/<Mx>/attempt_NN/{prompt.md,transcript.jsonl,verify.json,executor.json,role-failure.json,gateway-events.jsonl}`
+(in the `project` profile the stage is `project`). Comparative summary of all batches (read-only):
+`env/bin/python -m llmstack.tools.summarize_three_loop_runs <root> --out <dir> [--until <batch>]`.
+
+### 9.3 States and what to do
+
+**Engine (the job's `state.json`/`summary.json`):**
+
+| State | Meaning | Can it `resume`? | Action |
+|---|---|---|---|
+| `running` | interrupted midway | yes, if no native reservation is pending | `three-loop resume` |
+| `learning_failed` | L3 did not adopt the memory | yes | `resume` |
+| `completed` | every milestone accepted | re-verifies the product | nothing to do |
+| `escalated` | milestone in stagnation / no edits / attempt budget | no (terminal) | a new run seeded from the best checkpoint (§9.5) |
+| `budget_exhausted` (429) | time, call or token budget used up | no (budgets are frozen) | a new run with larger budgets, seeded from the checkpoint |
+| `uncertain` | native request unfinished / session poisoned | no | deliberate session restart (and oMLX if needed), a new run from the checkpoint |
+| `verification_failed` / `blocked` | verifier / integrity error | no | read `summary.reason`, fix the cause, a new run |
+
+**Batch runner (`result.json`):**
+
+| `status` | Meaning | Action |
+|---|---|---|
+| `completed` | all stages/milestones accepted | done |
+| `completed_with_debt` (exit 3) | all accepted but with open debt | decide whether to accept it or repay it (§9.7) |
+| `bounded_failure` | a stage/milestone used up its rounds | `resume BATCH.json --from <batch>` (possibly `--max-rounds 5`), consider debt, analyse the blocked criterion |
+| `blocked` | infrastructure/integrity error (`error`) | see the table below, then `resume ... --from <batch>` |
+| `smoke_failed` | Wordfreq does not pass | Spark is not started; fix the cause |
+
+### 9.4 Known errors → action
+
+| `error` / symptom | Cause | What to do |
+|---|---|---|
+| `Host relay port 8766 is already occupied` | orphan relay of an earlier batch | `lsof -nP -iTCP:8766 -sTCP:LISTEN`; check `host-state-<job>/relay-state.json` (`status: idle`, `operation_id: null`) and then `kill <pid>` |
+| `Managed session is unowned, busy, or uncertain` / `Generation state is uncertain` | poisoned session (unfinished native request or invalid response) | see 9.6: clean up the orphans; if `relay-state.json` is `uncertain` with the **same** oMLX identity, the new batch refuses to start → restart oMLX (new PID); then resume |
+| `Managed server exited during startup` / Docker does not answer | container down after a reboot | start the container (`docker ps`); the runner runs `check_container` |
+| `Local HTTP 422/502 … Headroom` | empty reply or Headroom error in the tool-gate probe or in a request | read `state/<job>-<Mx>/logs/headroom-*.log`, `…-traffic.jsonl`; if there were zero native calls and no pending reservation, relaunch with resume |
+| `oMLX returned an error object (…)` | oMLX reported an unclassified error in the body (keepalive) | read `server.log`; it stays fail-closed |
+| `Acceptance inputs do not match the frozen job` | (fixed in 2.13+) resume of a resume | use the current controller |
+| `Frozen controller or fixture source changed` | a frozen file was touched | never modify `work/<batch>/source`; create a new batch |
+| `Batch name already exists` | name taken | use the tool's automatic name |
+| `Native settings changed after preparation` / `Native process changed` | oMLX restarted or settings changed after `prepare` | create a new batch (`prepare` re-reads the identity) |
+| `Native server is not idle` | a request is still running in oMLX | wait, or deliberately stop the load, then a new batch |
+| `duration_budget_low` | less than 20 minutes of time budget | the milestone closes cleanly; a new round/batch |
+| Stage blocked with 1–2 fixed criteria | the model is out of hypotheses | technical debt (§9.7); rotation is already on |
+
+### 9.5 Continuing mode A after `escalated` / `budget_exhausted` / `uncertain`
+
+The run cannot be resumed, but the good work must not be lost: **seed a new run with the best checkpoint.**
+
+1. Find the checkpoint: `run_dir/state.json → steps.<Mx>.best_snapshot` (and `best_workspace_sha`, `best_evidence`, `best_evidence_sha`).
+2. Verify integrity (tree and evidence hashes):
+
+```bash
+cd /Users/enricopapalini/LocalAI/kowalski-unified
+env/bin/python - <<'E'
+import json
+from pathlib import Path
+from llmstack.three_loop.reference.util import tree_hash, digest
+run = Path("../runs/my-project")                         # run_dir of the stopped run
+step = json.loads((run/"state.json").read_text())["steps"]["M3"]        # the failed milestone
+snap = Path(step["best_snapshot"])
+assert tree_hash(snap) == step["best_workspace_sha"], "snapshot altered"
+assert digest(json.loads(Path(step["best_evidence"]).read_text())) == step["best_evidence_sha"], "evidence altered"
+print("ok", step["best_passed"], "/", step["total"], snap)
+E
+```
+
+3. Create a **copy** of the project folder with `seed/` replaced by the snapshot (the original folder stays intact), a **new** `run_dir`,
+   and (if needed) larger budgets in the common config. The engine re-verifies the already accepted milestones with no edits
+   (`initial_workspace_verified`) and works only on the first one that is not accepted.
+4. Restart the session (if it was `uncertain`: deliberate stop → restart; restart oMLX if `relay-state.json` is `uncertain`), then `three-loop check` and `three-loop run`.
+
+### 9.6 Continuing the batch after a `blocked` (or a `bounded_failure`)
+
+1. **Read** `result.json` (`error`, `last_stage`, `recovery`) and the job's log (9.2). If the block is a session problem, it is **not a failure of the work**:
+   the rounds already recorded and the round in progress keep their checkpoints.
+2. **Clean up the orphans** (`doctor` lists them), after checking that they have no pending operations. `docker` backend:
+
+```bash
+lsof -nP -iTCP:8766 -sTCP:LISTEN                                       # orphan relay → kill <pid> if relay-state.json is idle
+cat /Users/enricopapalini/LocalAI/runs/spark-staged-20261129T214829Z/host-state-<job>/relay-state.json
+docker exec kowalski-spark-staged-20261129 ps -eo pid,etime,args | grep -i "llmstack\|headroom"
+docker exec kowalski-spark-staged-20261129 kill -INT <pid llmstack serve>      # orphan managed session; then any Headroom
+```
+
+   `local` backend: no relay; look for leftover `llmstack serve` / `headroom` processes (`ps aux | grep -i "llmstack serve\|headroom"`) and stop them with `kill -INT <pid>`.
+3. `docker` backend only: if `relay-state.json` was `uncertain` **and** the oMLX identity has not changed, the new batch refuses to start (`Unsettled native work`):
+   check that oMLX is idle and **restart it deliberately** (new PID).
+4. **Relaunch** with the batch file: `bin/three_loop_batch.bash resume BATCH.json --from <batch> --max-rounds 5` (same as `start --resume-from`). The resume re-checks
+   every accepted stage/milestone (including those with debt) against the evidence of the batch that produced them and restarts from the best checkpoint (recorded rounds +
+   the interrupted round, with hash checks). `project` profile: it restarts from the checkpoint of the last job (or from the product that carries the debt just opened).
+
+(Optional, read-only, `spark` profile) to **simulate** the resume and see what will be reused:
+
+```bash
+cd /Users/enricopapalini/LocalAI/kowalski-unified
+env/bin/python - <<'E'
+from pathlib import Path
+from llmstack.tools import run_three_loop_validation as r
+w = r.Worker(Path('<root>/work/<batch>/manifest.json'))
+w.plan["name"], w.plan["resume_from"] = "simulation", {"batch": "<batch>"}
+done, best = w.resume_state(next(m for m in w.plan["models"] if m["label"] == "qwen4"))
+print([(o["stage"], o["status"], o["passed"], o["total"]) for o in done])
+print(best and {k: str(best[k])[-60:] for k in ("passed", "total", "round", "snapshot")})
+E
+```
+
+### 9.7 Managing technical debt
+
+- **When it triggers**: the same set of failing tests at the end of 2 consecutive rounds (inside the batch), ≤ `max_per_stage` new, a non-structural class, visual gate passed.
+- **How to see it**: stage `accepted_with_debt` with `debt = {ids, opened, carried, basis, job_status}` in `result.json`; `step.debt` and `summary.debt` in the job.
+- **Thresholds**: `--debt-max-per-stage`, `--debt-max-total`, `--debt-min-stage`; `--debt off` restores the previous behaviour (failed stage = end of the series).
+- **Debt is not a success**: the final outcome is `completed_with_debt` (exit 3). To close it for real it must be repaid (the test passes) or fixed by hand
+  and verified with the independent verifier; a manual intervention must be recorded as such, not as an engine result.
+- Debt does not hide regressions: a milestone is accepted only if **all the other** tests pass and the criteria in debt are still failing at the checkpoint.
+
+### 9.8 When to stop insisting
+
+If after rotation all the work items still fail with *real* attempts (edits present, no gain) and the evidence shows that the model cannot
+form hypotheses from the error message, the limit is the model or the design of the tests (§7.1 point 5). Levers not yet exhausted: more
+informative test messages, a lower `REASONING_TOKENS`, `embed_workspace` (experimental), smaller work items; then accept `completed_with_debt` as the result.
+
+---
+
+## 10. Appendix: file map and useful commands
+
+| File | Role |
+|---|---|
+| `llmstack/three_loop/engine.py` | L2: milestones, attempts, checkpoints, rotation, debt waiver, failure learning |
+| `llmstack/three_loop/memory.py` | L3: dream, schema review, spec check, `recheck_seed`, `validate_store` |
+| `llmstack/three_loop/l3_library.py` | Cross-run L3 library (append-only, hash chain) |
+| `llmstack/three_loop/debt.py` | Debt policy (thresholds, `propose`) |
+| `llmstack/three_loop/run_metrics.py`, `llmstack/tools/summarize_three_loop_runs.py` | Metrics and archive summary |
+| `llmstack/three_loop/reference/{config,prompts,spec,verify}.py` | Configuration, prompts, SPEC parser, verifier (adapted from loopeng4aiagents, Apache-2.0; see `PROVENANCE.json`) |
+| `llmstack/three_loop/{runner,commands,adapter,ledger,native_budget}.py` | Integration with the managed Kowalski session, `three-loop` commands, budgets |
+| `llmstack/tools/run_three_loop_validation.py` | Batch runner (prepare/run, `spark`/`project` profiles, `docker`/`local` backends, rounds, resumes, debt, Spark visual gate) |
+| `llmstack/tools/three_loop_batch.py`, `bin/three_loop_batch.bash` | Generic CLI: batch file → plan; init/start/resume/status/doctor/discover/docker |
+| `docker/three-loop/Dockerfile` | Template of the execution image (`docker` backend) |
+| `llmstack/m4/{common,protocol,gateway}.py`, `llmstack/omlx.py` | oMLX gateway/adapter: `CompletedRejection`, retry on an empty reply, reasoning history, reasoning-field classification |
+| `examples/three-loop/micro-textkit/` | **Micro project** (3 milestones, 11 criteria, 12 tests) with `batch.example.json`; reference solution in `tests/three_loop/micro_reference/` |
+| `examples/three-loop/wordfreq/` | Small example project (3 milestones, 15 tests) — a model for hidden tests |
+| `examples/three-loop/spark-run-2d/` | Large example (6 cumulative milestones, browser verifier, visual gate); README with sections 2.13/2.14/2.15; `batch.example.json` for the `spark` profile |
+| `QWEN4-VALIDATION-CHANGES.md` | Technical list of changes per version |
+| `runs/spark-staged-…/{replay_qwen4_only.py,retry_qwen4_m1.sh,check_qwen4_settings.sh,LAYOUT.md}` | Historical scripts (replaced by `three_loop_batch`) and a description of the runs folder (outside the repo) |
+
+Commands:
+
+```bash
+# tests
+env/bin/python -m pytest tests/three_loop -q -p no:cacheprovider
+# mode A
+bash bin/kowalski.bash three-loop check | run | status | resume
+# mode B (generic batch)
+bin/three_loop_batch.bash doctor|init|start|status BATCH.json ; bin/three_loop_batch.bash resume BATCH.json --from <batch>
+bin/three_loop_batch.bash discover [--model ID --write-key] ; bin/three_loop_batch.bash docker BATCH.json [--apply build|run]
+# archive
+env/bin/python -m llmstack.tools.summarize_three_loop_runs <runs_root> --out <dir> [--until <batch>]
+```
+
+Quick glossary: **stage** = a job with cumulative milestones M1..Mk; **round** = a new attempt at a failed stage (a new job); **work item** =
+a sub-assignment of a milestone; **checkpoint** = the best verified workspace; **debt** = criteria kept failing by an explicit operator decision;
+**fail-closed** = when in doubt the controller stops and preserves the evidence.
+
+---
+
+## Trial log
+
+| Date | What | Outcome |
+|---|---|---|
+| 2026-12-13 | Full suite after 2.16 and the fix of the audit tests | 2865 tests passed, no failures (`project` profile, `local`/`docker` backends, CLI, micro example). |
+| _(to be filled in)_ | Live trial of the generic batch on the `textkit` micro project, `local` backend, oMLX + Qwen4 | _waiting for batch 32 to finish (oMLX is busy)_ |

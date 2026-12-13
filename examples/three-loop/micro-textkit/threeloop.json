@@ -1,0 +1,34 @@
+{
+  "_note": "Micro example: a tiny Python package built in three milestones. The runner supplies the model and the native budgets.",
+  "project": "micro-textkit",
+  "context": "textkit, a tiny Python package with text helpers and a command line",
+  "spec": "SPEC.md",
+  "seed": "seed",
+  "verify": {
+    "tests": "hidden_tests",
+    "command": ["{python}", "{unittest_runner}", "--tests", "{tests}", "--out", "{report}"],
+    "report": "junit",
+    "milestone_from": "(?i)test_(m\\d+)_",
+    "timeout_s": 120
+  },
+  "agent": {
+    "model": "managed-local",
+    "allowed_bash": [],
+    "per_call_timeout_s": 900,
+    "rules": [
+      "The deliverable is the textkit/ package (plus an optional README.md). Use only the Python standard library.",
+      "Use file tools only. The independent verifier runs Python after each attempt. Do not leave scratch files in the workspace."
+    ],
+    "tools": "Read,Write,Edit,Glob",
+    "work_items": [
+      {"id": "M1-slugify", "title": "Slugs", "milestone": "M1", "criteria": ["AC-1.1", "AC-1.2", "AC-1.3", "AC-1.4"],
+       "instructions": ["Implement textkit.slugify in textkit/__init__.py (or a module it imports) following SPEC.md M1."]},
+      {"id": "M2-wrap", "title": "Wrapping", "milestone": "M2", "criteria": ["AC-2.1", "AC-2.2", "AC-2.3", "AC-2.4"],
+       "instructions": ["Implement textkit.wrap following SPEC.md M2; keep slugify working."]},
+      {"id": "M3-cli", "title": "Command line", "milestone": "M3", "criteria": ["AC-3.1", "AC-3.2", "AC-3.3"],
+       "instructions": ["Implement textkit/__main__.py following SPEC.md M3; reuse the library functions."]}
+    ]
+  },
+  "budget": {"max_attempts_per_milestone": 4},
+  "memory": {"enabled": true, "spec_check": true}
+}

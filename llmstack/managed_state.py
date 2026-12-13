@@ -10,7 +10,7 @@ from .native_metrics import mapping, nonnegative_int, finite_number
 from .m4.common import append_json, now, write_json
 
 
-CONTROLLER_REVISION = '2.15-work-item-rotation'
+CONTROLLER_REVISION = '2.16-generic-batch'
 
 
 def runtime_configuration(cfg):
