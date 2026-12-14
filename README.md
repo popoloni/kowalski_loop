@@ -233,6 +233,8 @@ Reference helpers and fixtures are adapted from [loopeng4aiagents](https://githu
 
 [Complete quickstart](UNIFIED-QUICKSTART.md) · [Implementation map](UNIFIED-IMPLEMENTATION.md) · [Validation record](UNIFIED-VALIDATION.md)
 
+**Flows and backends.** Two flows exist: the managed flow (`runtime_mode: managed_local`; gateway, no CCR; the only one with oMLX and three-loop) and the legacy CCR flow. Which backend types work in which flow, and how to run each, is in [LOCAL-THREE-LOOP_README.md §1.1](LOCAL-THREE-LOOP_README.md#11-flows-and-backends-what-works-with-what) (Italian: [LOCAL-THREE-LOOP_LEGGIMI.md](LOCAL-THREE-LOOP_LEGGIMI.md)).
+
 Only `llmstack_config.json` is configuration. Session/provenance/result JSON files are evidence, never replacement settings. The older `llmstack m4`/`launch_m4.bash` names are compatibility aliases only; they do not create or load a separate config.
 
 Older articles in `docs/` and legacy backend modules are retained as historical material. For restored original aliases, managed mode resolves their original Hugging Face IDs only from an existing local cache and requires a compatible local legacy runtime; it does not download or install them automatically. New physical-Mac inference and live Claude/Raschka scores are not pre-populated; inspect the actual on-machine results.

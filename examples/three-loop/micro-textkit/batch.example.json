@@ -1,5 +1,6 @@
 {
   "_note": "Copy this file, then edit root, project and model. `bin/three_loop_batch.bash discover --write-key` prints a ready model block.",
+  "_claude": "Needs Claude Code >= 2.1.332 (`doctor` checks). If yours is older, install it privately (npm install --prefix <root>/tools @anthropic-ai/claude-code@2.1.332) and set execution.env.PATH to <root>/tools/node_modules/.bin:<your PATH> (absolute paths; see the guide, section 8.3).",
   "root": "~/three-loop-runs/micro",
   "project": "./threeloop.json",
   "execution": {"backend": "local"},

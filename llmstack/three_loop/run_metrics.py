@@ -64,11 +64,13 @@ def stop_kind(executor: dict | None) -> str | None:
     return "completed" if stop == "success" else "other"
 
 
-def failure_class(rows, stage: str) -> str | None:
-    """Deterministic class of one verifier report: pass | absent | load_error | regression | logic."""
+def failure_class(rows, stage: str, waived=()) -> str | None:
+    """Deterministic class of one verifier report: pass | absent | load_error | regression | logic.
+
+    waived names the criteria the controller lets keep failing (technical debt): they are not failures here."""
     if not isinstance(rows, list):
         return None
-    failing = [row for row in rows if isinstance(row, dict) and row.get("pass") is not True]
+    failing = [row for row in rows if isinstance(row, dict) and row.get("pass") is not True and row.get("id") not in waived]
     if not failing:
         return "pass"
     messages = [str(row.get("message", "")) for row in failing]
@@ -99,6 +101,7 @@ def stage_metrics(job_dir, stage: str, *, round_seed=None, l3_seed=None, control
     history = step.get("history") or []
     stops = {"turns": 0, "context": 0, "completed": 0, "other": 0}
     tools = {key: 0 for key in TOOL_KEYS.values()}
+    waived = set(step.get("debt") or ())  # technical debt (2.14): criteria allowed to keep failing
     classes, passes = [], []
     for index, attempt in enumerate(attempt_dirs(job_dir, stage, milestone)):
         kind = stop_kind(_json(attempt / "executor.json"))
@@ -107,12 +110,11 @@ def stage_metrics(job_dir, stage: str, *, round_seed=None, l3_seed=None, control
         for key, value in tool_counts(attempt).items():
             tools[key] += value
         verify = _json(attempt / "verify.json")
-        classes.append(failure_class(verify.get("results") if verify else None, milestone))
+        classes.append(failure_class(verify.get("results") if verify else None, milestone, waived))
     for entry in history:
         passes.append(entry.get("passed"))
     first = history[0] if history else None
     budget = summary.get("budget") or {}
-    waived = set(step.get("debt") or ())  # technical debt (2.14): criteria allowed to keep failing
     accepted_at = (next((e["attempt"] for e in history if set(e.get("failing") or ()) <= waived), None)
                    if step.get("status") == "accepted" else None)
     return {

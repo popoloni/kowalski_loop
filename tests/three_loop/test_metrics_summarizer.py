@@ -34,6 +34,25 @@ def test_failure_class_is_deterministic(rows, expected):
     assert run_metrics.failure_class(rows, "M3") == expected
 
 
+def test_failure_class_ignores_criteria_waived_as_technical_debt():
+    rows = [row("AC-3.1", message="expected 3, got 2"), row("AC-1.4", "M1", message="inherited debt")]
+    assert run_metrics.failure_class(rows, "M3") == "regression"
+    assert run_metrics.failure_class(rows, "M3", waived={"AC-1.4"}) == "logic"
+    assert run_metrics.failure_class([rows[1]], "M3", waived={"AC-1.4"}) == "pass"
+    # a regression on a criterion that is not waived is still a regression
+    assert run_metrics.failure_class(rows + [row("AC-1.5", "M1")], "M3", waived={"AC-1.4"}) == "regression"
+
+
+def test_stage_metrics_does_not_call_inherited_debt_a_regression(tmp_path):
+    job = make_job(tmp_path, accepted=False)
+    state = json.loads((job / "M3" / "state.json").read_text())
+    state["steps"]["M3"]["debt"] = ["AC-1.4"]
+    write_json(job / "M3" / "state.json", state)
+    for attempt in sorted((job / "M3" / "episodes" / "M3").glob("attempt_*")):
+        write_json(attempt / "verify.json", {"results": [row("AC-3.1", message="x"), row("AC-1.4", "M1", message="debt")]})
+    assert run_metrics.stage_metrics(job, "M3")["failure_classes"] == ["logic", "logic"]
+
+
 def test_failure_class_of_a_missing_report_is_unknown():
     assert run_metrics.failure_class(None, "M3") is None
 

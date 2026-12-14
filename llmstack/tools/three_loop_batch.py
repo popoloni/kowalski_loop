@@ -168,7 +168,8 @@ def model_profiles(cfg) -> dict:
     resources = {**RESOURCES, **(cfg.get("resources") or {})}
     config = default_config()
     config.update(active_model=model["label"], thinking_mode=model["thinking"], thinking_budget_tokens=model["thinking_budget_tokens"],
-                  models={model["label"]: entry}, resources=resources, workflow={"startup": "serve"},
+                  models={model["label"]: entry}, resources=resources, workflow={"startup": "serve", "workspace_approved": True,
+                                                       "allow_verification_code": True, "allow_agent_edits": True},
                   headroom=headroom_section(cfg))
     config["session"].update(context_tokens=model["context_tokens"], output_tokens=model["output_tokens"], token_margin=128,
                              request_timeout_seconds=900, startup_timeout_seconds=300, auto_probe=False,
@@ -406,6 +407,23 @@ def batch_processes() -> tuple[list[str], list[str]]:
     return workers, others
 
 
+MIN_CLAUDE = (2, 1, 332)  # the verified client: the configured Read limits (llmstack/m4/claude.py) refuse anything older
+
+
+def check_claude(cfg) -> tuple[bool, str]:
+    """The `claude` the jobs will find: on the PATH given in execution.env if any, else on this one; it must be recent enough."""
+    path = (cfg["execution"].get("env") or {}).get("PATH")
+    claude = shutil.which("claude", path=path)
+    if not claude:
+        return False, "install Claude Code >= 2.1.332 (see INSTALL.md)"
+    out = subprocess.run([claude, "--version"], capture_output=True, text=True, timeout=30, env={**os.environ, **({"PATH": path} if path else {})})
+    found = re.search(r"(\d+)\.(\d+)\.(\d+)", out.stdout + out.stderr)
+    if not found or tuple(map(int, found.groups())) < MIN_CLAUDE:
+        return False, (f"{claude} is {found.group(0) if found else 'of unknown version'}; the loop needs >= 2.1.332 "
+                       "(install it in a private folder and put it first in execution.env.PATH, see the guide)")
+    return True, f"{claude} ({found.group(0)})"
+
+
 def doctor(cfg) -> list[tuple[str, bool | None, str]]:
     """(check, ok, detail); ok None means informational."""
     rows: list[tuple[str, bool | None, str]] = []
@@ -416,9 +434,8 @@ def doctor(cfg) -> list[tuple[str, bool | None, str]]:
         probe = subprocess.run([str(python), "-c", "import llmstack, psutil, rich; print('ok')"], capture_output=True, text=True,
                                env={**os.environ, "PYTHONPATH": str(REPO)})
         rows.append(("python packages (llmstack, psutil, rich)", probe.returncode == 0, probe.stderr.strip()[-200:] or "importable"))
-    claude = shutil.which("claude")
     if backend == "local":
-        rows.append(("claude CLI on PATH", claude is not None, claude or "install Claude Code (see INSTALL.md)"))
+        rows.append(("claude CLI on PATH", *check_claude(cfg)))
     else:
         container = cfg["execution"]["container"]
         inspect = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", container], capture_output=True, text=True) \

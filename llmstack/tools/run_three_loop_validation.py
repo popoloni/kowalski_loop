@@ -1460,6 +1460,16 @@ class Worker:
         except (OSError, ValueError, KeyError, TypeError, LocalError):
             return None
 
+    def project_job_metrics(self, outcome, entry, milestones):
+        """Metrics of one project job, keyed for result.json: the stalled milestone under the job's name; for a job that completed
+        (no stalled milestone) every milestone it made attempts on, under `<job>:<milestone>`."""
+        job = Path(outcome["work"]).name
+        if entry["milestone"]:
+            metrics = self.job_metrics(outcome, PROJECT_STAGE, milestone=entry["milestone"])
+            return {job: metrics} if metrics is not None else {}
+        measured = ((f"{job}:{name}", self.job_metrics(outcome, PROJECT_STAGE, milestone=name)) for name in milestones)
+        return {key: metrics for key, metrics in measured if metrics is not None and metrics["attempts"]}
+
     def promote_job(self, model, stage, round_, outcome):
         """Promote lessons a finished job adopted itself to the cross-run L3 library (never for blocked outcomes)."""
         if self.plan.get("l3_carry") is not True:
@@ -1652,9 +1662,7 @@ class Worker:
             self.promote_job(model, PROJECT_STAGE, number, outcome)
             entry = self.project_entry(outcome, number)
             entries.append(entry)
-            metrics = self.job_metrics(outcome, PROJECT_STAGE, milestone=entry["milestone"])
-            if metrics is not None:
-                self.result.setdefault("metrics", {})[Path(outcome["work"]).name] = metrics
+            self.result.setdefault("metrics", {}).update(self.project_job_metrics(outcome, entry, milestones))
             self.save()
             if outcome["status"] in ACCEPTED:
                 return {**outcome, "rounds": len(entries)}

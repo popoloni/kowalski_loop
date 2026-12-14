@@ -325,3 +325,18 @@ def test_a_resumed_batch_continues_the_job_numbering_in_its_own_names(tmp_path, 
     monkeypatch.setattr(second, "promote_job", lambda *a: None)
     assert second.run() == 0
     assert given[0][0] == 1 and given[0][1].name == "snapshot" and "batch-two-micro-project" in str(Path(runner.load(second.batch / "result.json")["project"]["micro"]["work"]))
+
+
+# ---- metrics ---------------------------------------------------------------------------------------------------------------
+
+def test_a_completed_project_job_is_measured_per_attempted_milestone(tmp_path, monkeypatch):
+    # Found live: a job that completes has no single stalled milestone, so its metrics came out empty.
+    worker, _, _ = make_project_worker(tmp_path, monkeypatch)
+    asked = []
+    attempts = {"M1": 2, "M2": 0, "M3": 1}
+    monkeypatch.setattr(worker, "job_metrics", lambda outcome, stage, milestone=None: asked.append(milestone) or {"attempts": attempts[milestone]})
+    outcome = {"work": str(tmp_path / "work/micro-01-qwen4-project")}
+    done = worker.project_job_metrics(outcome, {"milestone": None}, ["M1", "M2", "M3"])
+    assert sorted(done) == ["micro-01-qwen4-project:M1", "micro-01-qwen4-project:M3"]   # M2 was accepted without an attempt
+    stalled = worker.project_job_metrics(outcome, {"milestone": "M2"}, ["M1", "M2", "M3"])
+    assert sorted(stalled) == ["micro-01-qwen4-project"] and asked[-1] == "M2" and len(asked) == 4

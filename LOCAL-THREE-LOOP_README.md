@@ -144,8 +144,30 @@ Note the two different meanings of "backend" in this guide: the *model backend* 
 | **29** | **M4 closed as `accepted_with_debt`** (AC-4.7 open); M5 53→59/64; round 3 blocked | First real use of debt. Block: tool-gate probe → Headroom 422. |
 | 30 | M5 stuck at 59/64 | Every attempt on the same work item (`speeds-overdrive`, AC-5.10). |
 | **31** | M5 **60/64** (AC-5.12 fixed thanks to rotation); blocked at attempt 8 | First oMLX `invalid_tool_call` in all the logs. |
+| **32** | **M5 closed as `accepted_with_debt`** (62/64, open: AC-4.7 inherited + AC-5.10); **M6 reached: 81/84**, `bounded_failure` after 5 rounds | Controller 2.15, 8.3 h. First run to reach M6. See §2.3. |
+| micro-01…03 | generic batch on the `textkit` micro project (`local` backend): 01 and 02 stopped at once, **03 `completed` 12/12 in one round** | Two integration bugs found and fixed (§5 rows 19, 20), see §8.10. |
 
-Open criteria after batch 31: AC-5.8, AC-5.10, AC-5.11 (M5) and AC-4.7 (M4 debt). M6 was not reached.
+Open criteria after batch 32: AC-4.7 (M4 debt), AC-5.10 (M5 debt) and AC-6.14 (M6, class `quality`, so not eligible for debt).
+
+### 2.3 Batch 32 in detail (Spark, Qwen4, 2.15)
+
+| Stage | Rounds (best checkpoint) | Outcome |
+|---|---|---|
+| M1–M3 | reused from batches 21 and 23 | accepted (12, 24, 41 tests) |
+| M4 | reused from batch 29 | `accepted_with_debt`, AC-4.7 open |
+| M5 | r1 60/64 (3 attempts, 0 edits) → r2 62/64 (6 attempts, 6 edits) → r3 62/64 (3 attempts, 0 edits) | **`accepted_with_debt`**: the same failing set (AC-5.10) at the end of two consecutive rounds, class `rules`; AC-4.7 inherited |
+| M6 | r1 66→74 (8 attempts) → r2 76 → r3 81 (8 attempts) → r4 81 → r5 81, the last two ending in `turn_budget_no_edits` | **`bounded_failure`**: 81/84; failing AC-4.7 and AC-5.10 (both waived debt) and **AC-6.14** |
+
+What the analysis shows:
+
+- Rotation and best-checkpoint seeding work: M5 went 60 → 62 and M6 66 → 81 across rounds, and the debt mechanism closed M5 exactly as designed.
+- **M6 stopped on a single new criterion, AC-6.14** (`[quality]` soak test: 20,000 random-input ticks with the N4 invariants). Class `quality` is on the
+  non-debtable list (§3.3), so the controller correctly refused to carry it as debt and the batch ended `bounded_failure` although only one criterion was left.
+- The failure message was informative (`bitsRemaining 0 vs 200` at tick 2001, level 1, right after the test calls `debug.eatBits(240)` at tick 2000), yet rounds 4 and 5 made
+  **no edits at all** (70 and 51 reads, 0 edits): the model could read the code but did not form a fix. Both AC-5.10 and AC-6.14 concern the `bitsRemaining` bookkeeping; whether they share a cause was not verified.
+- Cost: M6 alone took five rounds (≈4.4 h); the whole batch 8.3 h.
+- A metrics artifact surfaced: `failure_classes` read `regression` for every M5/M6 attempt, because a failing criterion of an earlier milestone (the inherited debt AC-4.7)
+  was counted as a regression. Fixed (§5 row 21); it never affected acceptance, which already waived inherited debt.
 
 ---
 
@@ -244,10 +266,10 @@ Running them (always use `python -m pytest`, otherwise `from tests…` does not 
 ```bash
 cd /Users/enricopapalini/LocalAI/kowalski-unified
 env/bin/python -m pytest tests/three_loop -q -p no:cacheprovider     # engine, runner, memory, batch CLI (≈1300 tests, ~35 s)
-env/bin/python -m pytest tests -q -p no:cacheprovider                 # everything (2865 passed, ~2.5 min)
+env/bin/python -m pytest tests -q -p no:cacheprovider                 # everything (2872 passed, 5 skipped by design, ~2.5 min)
 ```
 
-State: **all tests pass** (2865). Two audit tests (`tests/audit/test_backend_dashboard.py::test_all_native_reasoning_fields_refused_in_non_thinking_mode[reasoning|thinking]`)
+State: **all tests pass** (2872, 5 skipped: tokenizer-only/Bonsai subprocess checks and an explicit opt-in installed-CLI test). Two audit tests (`tests/audit/test_backend_dashboard.py::test_all_native_reasoning_fields_refused_in_non_thinking_mode[reasoning|thinking]`)
 were already failing on the base code: they expected the "Unexpected reasoning" error and received "Unsupported native reasoning representation". Root cause:
 `protocol.openai_to_anthropic` judged the *representation* (`reasoning`/`thinking` are not supported) **before** looking at the mode, so in
 non-thinking mode a reasoning field other than `reasoning_content` was classified as an "unsupported representation" instead of as unexpected
@@ -292,6 +314,9 @@ Method followed:
 | 16 | Memory lessons saying "run a scripted probe" | The executor has no Bash; dreams of failed rounds described the process, not the code | `tool_aware_lessons`; failure learning skipped without edits. |
 | 17 | Batch 31 blocked at attempt 8 ("Managed session is unowned, busy, or uncertain") | **Not memory/OOM**: oMLX finished the generation, rejected a malformed tool call (`invalid_tool_call`) and, with the keepalive already sent (HTTP 200), put the error in the body; the adapter read it as a "model mismatch" (502) → gateway: uncertain state, pending budget | `CompletedRejection` (§3.4): correct classification, budget settled, one retry. |
 | 18 | Two audit tests failing since the base code (`...refused_in_non_thinking_mode[reasoning\|thinking]`) | The reasoning representation was judged before the mode | `protocol.openai_to_anthropic`: without thinking every reasoning field is "Unexpected reasoning" (§4). |
+| 19 | `micro-01`: the batch blocked at once with "Managed session is unowned, busy, or uncertain"; `loop-console.json`: "Set workflow.workspace_approved only after reviewing dev_root" | The config generated by `three_loop_batch` had no `workspace_approved` / `allow_verification_code` / `allow_agent_edits` (the Spark profile had them in its saved profile) | `build_plan` sets them; test `test_the_generated_config_carries_the_approvals_that_three_loop_run_requires`. |
+| 20 | `micro-02`: every attempt `request_rejected` with 0 native calls ("Configured Read limits require Claude Code >=2.1.332") | Host `claude` 2.1.293; the check happens per attempt, so a whole batch of rounds was wasted | `doctor` checks the client version on the jobs' `PATH`; private install of 2.1.332 (§8.3). |
+| 21 | `failure_classes` all `regression` in batch 32 (M5, M6) | The metric counted a failing criterion of an earlier milestone (inherited, waived debt) as a regression | `failure_class(rows, stage, waived)` ignores waived ids. Also, a **completed** project job had empty metrics (no single stalled milestone): it is now measured per attempted milestone (`<job>:<M>`). |
 
 How to tell a memory problem from a protocol one: `ps -p <oMLX pid>` (alive? RSS), `vm_stat`/`memory_pressure`,
 `~/.omlx/logs/server.log` (look for `Tool call generation failed`, `JSON keepalive request failed`, `memory`), `~/.omlx/logs/crash.log`,
@@ -301,16 +326,17 @@ How to tell a memory problem from a protocol one: `ps -p <oMLX pid>` (alive? RSS
 
 ## 6. Current state and known limits
 
-- **M5 open**: 60/64 (AC-5.8, 5.10, 5.11 + debt AC-4.7). M6 not reached. Honest estimate: M5 may close, perhaps with AC-5.10 as debt;
-  M6 (UI, audio, persistence, 20 criteria) is the unknown and will probably bring more debt.
+- **Spark Run 2D**: after batch 32 M1–M3 are accepted, M4 and M5 are `accepted_with_debt` (AC-4.7, AC-5.10) and **M6 stands at 81/84** with AC-6.14 (`quality`, not eligible for debt) the only new
+  failing criterion. Closing it needs either a fix by the model (two rounds with no edits suggest it will not form one), a change in the SPEC/test design, or an explicit operator decision to reclassify the criterion; the controller will not do that by itself.
 - Rotation and the other 2.15 options are verified by tests and by batch 31 (rotation worked), but `embed_workspace` **has not been
   tried live**: on M5 `sim.js` alone is ~52k numbered characters; you need `EMBED_CHARS≥100000` (≈31k tokens out of a 57k window) and
   there is a risk of overflowing the context. A possible unverified problem: Claude Code's `Edit` may require a previous `Read`.
 - `CompletedRejection` is proven by tests and by the oMLX source (`server.py`, `_ToolCallGenerationError`), not by a real recording of the body.
 - Pre-engine "readiness rejections" are recognised only for Wordfreq: a failed tool-gate probe at the start of a Spark stage blocks the batch.
 - The "constant" rounds required by debt must be inside the same batch (rounds of earlier batches do not count).
-- The **`project` profile**, the **`local` backend** and the **generic CLI** are covered by offline tests (≈1300 tests in the `three_loop` package) and by the trial on the micro
-  project reported in §8.10; the `docker` backend for `project` projects is proven only offline (the Spark jobs in Docker were run live with the earlier code).
+- The **`project` profile**, the **`local` backend** and the **generic CLI** are covered by offline tests (≈1300 tests in the `three_loop` package) and, live, by one **happy-path** run on the micro
+  project (§8.10: three milestones, one attempt each). Not yet seen live: recovery rounds, technical debt and `resume` in the `project` profile, the `docker` backend for `project` jobs, a project with a UI.
+- `summarize_three_loop_runs` only understands Spark job names (`…-qwen4-m1…m6`); for the `project` profile read `result.json` (`project_jobs`, `metrics`) or use `three_loop_batch.bash status`.
 - The Dockerfile (`docker/three-loop/Dockerfile`) is a template reconstructed from the image that was used, **not rebuilt** nor tried in this session.
 - In the `local` backend the relay's ledger (`relay-state.json`) is missing; native uncertainty is tracked only by the gateway and the native budget.
 - The `project` profile has no visual gate: for projects with a UI you need a verifier that also checks the look.
@@ -486,7 +512,9 @@ In short: **for a new project use mode B with `profile: project` and `execution.
 ### 8.2 Common prerequisites
 
 - macOS with **oMLX running** and the model loaded (in our case `mlx-community--Qwen4-35B-A3B-4bit`).
-- **Claude Code CLI** (needs Node ≥ 22) for L1 coding.
+- **Claude Code CLI ≥ 2.1.332** (the verified client; Node ≥ 22 for the npm package) for L1 coding. An older client (e.g. 2.1.293) lets the session start but **every attempt
+  fails at once** with "Configured Read limits require Claude Code >=2.1.332": `doctor` now checks the version. If your global `claude` is older, install the verified version in a private folder
+  and put it first on the jobs' `PATH` (see §8.3).
 - The **repository venv** (`env/`) with the `llmstack` dependencies (`rich`, `psutil`).
 - Optional: **Headroom** (request compression, in a separate venv) and, only for browser verifiers, Node + Playwright + Chromium.
 
@@ -517,6 +545,22 @@ What changes compared with Docker (worth knowing):
   the same way (status `blocked`, no replay).
 - **Host ports used**: gateway 8790, inference 8787 and, with Headroom, 8789/8788. If another Kowalski session holds them, `doctor` reports it.
 - oMLX's native identity (pid + create_time of the listener on 8000) is recorded and re-checked as in Docker mode.
+
+**A private Claude Code client (if the global one is older than 2.1.332).** Nothing global is touched:
+
+```bash
+cd <root>                                              # the batch's root folder
+npm install --prefix tools @anthropic-ai/claude-code@2.1.332    # npm warns about Node < 22; the package ships a native binary and works
+tools/node_modules/.bin/claude --version               # 2.1.332 (Claude Code)
+```
+
+then in the batch file (the jobs and `doctor` resolve `claude` on this `PATH`):
+
+```json
+"execution": {"backend": "local", "env": {"PATH": "<root>/tools/node_modules/.bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin"}}
+```
+
+If Headroom needs a tokenizer cache (offline use), add `"TIKTOKEN_CACHE_DIR": "<a folder that already holds the tiktoken files>"` to the same `env`.
 
 ### 8.4 Setting up Docker (`docker` backend)
 
@@ -676,7 +720,18 @@ In mode A the 2.13–2.15 options are `threeloop.json` keys (`agent.attempt_dige
 
 ### 8.10 Live trial of mode B on the micro project
 
-_(to be completed after the run: see the end of the document — "Trial log")._
+First live run of the generic batch (2026-12-14): `textkit` micro project, `profile: project`, `execution.backend: local`, Qwen4 on oMLX, Headroom 0.26 on the host, thinking on (4096), 64 GiB profile.
+
+| Batch | Result | Cause / fix |
+|---|---|---|
+| `micro-01` | `blocked` before any model call (0 native calls) | The generated config lacked the three approvals `three-loop run` requires (`workspace_approved`, `allow_verification_code`, `allow_agent_edits`): the loop stopped with "Set workflow.workspace_approved only after reviewing dev_root". The Spark flow had them in its saved profile; the CLI-generated config did not. **Fixed** in `three_loop_batch.build_plan` (the operator who runs `start` approves the frozen project and its folder). The orphan session was closed with `kill -INT` after checking `native_calls: 0` and no pending reservation. |
+| `micro-02` | `bounded_failure`, 3 rounds, 0 native calls | The host `claude` was 2.1.293; every attempt ended `request_rejected` ("Configured Read limits require Claude Code >=2.1.332"). **Fixed** in the environment (private 2.1.332, §8.3) and **`doctor` now fails** on an older client and looks on the `PATH` the jobs will use. |
+| **`micro-03`** | **`completed`: M1 4/4, M2 8/8 (+M1), M3 12/12, one round, one attempt per milestone** | 19 native calls, 113,618 input / 26,392 output tokens, 7.5 min. The three milestones were accepted by the independent verifier; the product (145 lines under `textkit/`) was re-run by hand against `hidden_tests`: 12 passed. L3 adopted one store (`v0001`, gate `accepted`). No orphan processes afterwards. |
+
+What the trial proves: batch file → plan → frozen project → `local` backend (venv python from the frozen controller, host paths, direct oMLX, no relay) → managed session with Headroom →
+restricted Claude CLI → independent verifier → acceptance → L3, end to end, with `status` and `doctor` coherent before and after.
+What it does **not** prove: the round loop with best-checkpoint seeding, technical debt and `resume` in the `project` profile (the model passed everything first time, so those paths
+ran only offline), the `docker` backend for `project` jobs, and a project with a UI.
 
 ---
 
@@ -873,4 +928,6 @@ a sub-assignment of a milestone; **checkpoint** = the best verified workspace; *
 | Date | What | Outcome |
 |---|---|---|
 | 2026-12-13 | Full suite after 2.16 and the fix of the audit tests | 2865 tests passed, no failures (`project` profile, `local`/`docker` backends, CLI, micro example). |
-| _(to be filled in)_ | Live trial of the generic batch on the `textkit` micro project, `local` backend, oMLX + Qwen4 | _waiting for batch 32 to finish (oMLX is busy)_ |
+| 2026-12-14 | Batch 32 (Spark, Qwen4, 2.15) finished | M5 `accepted_with_debt` (62/64); M6 `bounded_failure` 81/84, only AC-6.14 (`quality`, no debt) new; §2.3. |
+| 2026-12-14 | Live trial of the generic batch on `textkit`, `local` backend, oMLX + Qwen4 | `micro-01` blocked (missing approvals), `micro-02` failed (Claude 2.1.293 < 2.1.332), **`micro-03` completed 12/12**; both causes fixed; §8.10. |
+| 2026-12-14 | Full suite after the live-trial fixes | 2872 passed, 5 skipped (7 new tests: approvals, Claude version, failure class with debt, project job metrics). |

@@ -92,6 +92,15 @@ def test_the_generated_plan_is_accepted_by_the_runner_for_the_local_backend(tmp_
     assert plan["models"][0]["host_model"]["thinking_mode"] == "on" and plan["python"] == cfg["python"]
 
 
+@pytest.mark.parametrize("backend", ["local", "docker"])
+def test_the_generated_config_carries_the_approvals_that_three_loop_run_requires(tmp_path, backend):
+    # Found live: without them `llmstack loop` stops at once with "Set workflow.workspace_approved ...".
+    changes = {"execution": {"backend": "docker", "container": "tl"}} if backend == "docker" else {}
+    _, plan = plan_for(tmp_path, **changes)
+    workflow = plan["models"][0]["config"]["workflow"]
+    assert [workflow.get(k) for k in ("workspace_approved", "allow_verification_code", "allow_agent_edits")] == [True, True, True]
+
+
 def test_the_generated_plan_is_accepted_by_the_runner_for_the_docker_backend(tmp_path):
     cfg, plan = plan_for(tmp_path, execution={"backend": "docker", "container": "box"})
     runner.validate_plan(plan)
@@ -222,8 +231,8 @@ def test_doctor_reports_the_project_the_model_server_and_leftovers(tmp_path, mon
     monkeypatch.setattr(batch, "check_omlx", lambda cfg_: (True, "oMLX fine"))
     monkeypatch.setattr(batch, "port_free", lambda port: True)
     monkeypatch.setattr(batch, "batch_processes", lambda: ([], []))
-    monkeypatch.setattr(batch.shutil, "which", lambda name: "/usr/bin/" + name)
-    monkeypatch.setattr(batch.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0, stdout="", stderr=""))
+    monkeypatch.setattr(batch.shutil, "which", lambda name, path=None: "/usr/bin/" + name)
+    monkeypatch.setattr(batch.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0, stdout="2.1.332 (Claude Code)", stderr=""))
     rows = {check: (ok, detail) for check, ok, detail in batch.doctor(cfg)}
     assert rows["project config and SPEC"][0] is True and "3 milestones: M1 (2 criteria), M2 (2 criteria), M3 (2 criteria)" in rows["project config and SPEC"][1]
     assert rows["claude CLI on PATH"][0] is True and rows["oMLX"] == (True, "oMLX fine")
@@ -231,12 +240,36 @@ def test_doctor_reports_the_project_the_model_server_and_leftovers(tmp_path, mon
     assert batch.print_doctor(batch.doctor(cfg)) == 0
 
 
+def claude_rows(tmp_path, monkeypatch, version, **changes):
+    cfg = batch.load_batch(batch_file(tmp_path, **changes))
+    monkeypatch.setattr(batch, "check_omlx", lambda cfg_: (True, "ok"))
+    monkeypatch.setattr(batch, "port_free", lambda port: True)
+    monkeypatch.setattr(batch, "batch_processes", lambda: ([], []))
+    seen = {}
+    monkeypatch.setattr(batch.shutil, "which", lambda name, path=None: seen.update(path=path) or "/bin/" + name)
+    monkeypatch.setattr(batch.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0, stdout=version, stderr=""))
+    return {check: (ok, detail) for check, ok, detail in batch.doctor(cfg)}, seen
+
+
+def test_doctor_fails_on_a_claude_older_than_the_verified_client(tmp_path, monkeypatch):
+    # Found live: Claude Code 2.1.293 started the loop but every attempt died with "Configured Read limits require >=2.1.332".
+    rows, _ = claude_rows(tmp_path, monkeypatch, "2.1.293 (Claude Code)")
+    ok, detail = rows["claude CLI on PATH"]
+    assert ok is False and "2.1.293" in detail and "2.1.332" in detail
+    assert claude_rows(tmp_path / "again", monkeypatch, "2.1.346 (Claude Code)")[0]["claude CLI on PATH"][0] is True
+
+
+def test_doctor_looks_for_claude_on_the_path_the_jobs_will_use(tmp_path, monkeypatch):
+    rows, seen = claude_rows(tmp_path, monkeypatch, "2.1.332 (Claude Code)", execution={"backend": "local", "env": {"PATH": "/opt/tools/bin:/usr/bin"}})
+    assert seen["path"] == "/opt/tools/bin:/usr/bin" and rows["claude CLI on PATH"][0] is True
+
+
 def test_doctor_fails_on_a_missing_claude_a_busy_port_and_orphans(tmp_path, monkeypatch, capsys):
     cfg = batch.load_batch(batch_file(tmp_path))
     monkeypatch.setattr(batch, "check_omlx", lambda cfg_: (False, "oMLX is not reachable"))
     monkeypatch.setattr(batch, "port_free", lambda port: False)
     monkeypatch.setattr(batch, "batch_processes", lambda: ([], ["pid 9: llmstack.omlx_host --port 8766"]))
-    monkeypatch.setattr(batch.shutil, "which", lambda name: None)
+    monkeypatch.setattr(batch.shutil, "which", lambda name, path=None: None)
     monkeypatch.setattr(batch.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0, stdout="", stderr=""))
     assert batch.print_doctor(batch.doctor(cfg)) == 1
     out = capsys.readouterr().out
@@ -249,7 +282,7 @@ def test_doctor_checks_the_container_for_the_docker_backend(tmp_path, monkeypatc
     monkeypatch.setattr(batch, "check_omlx", lambda cfg_: (True, "ok"))
     monkeypatch.setattr(batch, "port_free", lambda port: True)
     monkeypatch.setattr(batch, "batch_processes", lambda: ([], []))
-    monkeypatch.setattr(batch.shutil, "which", lambda name: "/usr/bin/" + name)
+    monkeypatch.setattr(batch.shutil, "which", lambda name, path=None: "/usr/bin/" + name)
 
     def run(argv, **kwargs):
         if argv[:2] == ["docker", "inspect"]:
@@ -415,7 +448,7 @@ def test_a_running_batch_fails_doctor_but_its_own_relay_is_not_called_an_orphan(
     monkeypatch.setattr(batch, "check_omlx", lambda cfg_: (True, "ok"))
     monkeypatch.setattr(batch, "port_free", lambda port: True)
     monkeypatch.setattr(batch, "batch_processes", lambda: (["pid 5: run_three_loop_validation _worker x"], ["pid 6: llmstack.omlx_host"]))
-    monkeypatch.setattr(batch.shutil, "which", lambda name: "/usr/bin/" + name)
+    monkeypatch.setattr(batch.shutil, "which", lambda name, path=None: "/usr/bin/" + name)
     monkeypatch.setattr(batch.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0, stdout="", stderr=""))
     assert batch.print_doctor(batch.doctor(cfg)) == 1
     out = capsys.readouterr().out

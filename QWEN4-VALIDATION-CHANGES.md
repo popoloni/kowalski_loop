@@ -60,3 +60,14 @@ discover, docker), docker/three-loop/Dockerfile (template), examples/three-loop/
 batch.example.json. Changed: run_three_loop_validation.py (profiles, backends, project job loop, resume_project_state, debt chain
 verification for project jobs, plan.budget), three_loop/runner.py (runtime.json records the direct listener identity), run_metrics.py
 (milestone parameter). The operator guide is LOCAL-THREE-LOOP_README.md.
+
+### 2.16 follow-ups after the first live runs (2026-12-14)
+
+- three_loop_batch.py: the generated config now carries workflow.workspace_approved / allow_verification_code / allow_agent_edits (the loop refused to start without them);
+  `doctor` checks that the `claude` found on the jobs' PATH (execution.env.PATH when given) is >= 2.1.332, the version the configured Read limits require.
+- run_metrics.failure_class ignores criteria waived as technical debt (inherited debt was reported as "regression"); a completed project job is measured per attempted
+  milestone (`<job>:<milestone>` in result.json metrics) instead of producing empty metrics.
+- m4/protocol.py (openai_to_anthropic): without thinking, any reasoning field is "Unexpected reasoning"; the representation check applies only with thinking on
+  (fixes two audit tests that already failed on the base code).
+- Docs: LOCAL-THREE-LOOP_README.md (English) and LOCAL-THREE-LOOP_LEGGIMI.md (Italian) gained section 1.1 (flows and backends), the batch 32 analysis (2.3), the micro-project trial (8.10)
+  and error rows 19-21.
