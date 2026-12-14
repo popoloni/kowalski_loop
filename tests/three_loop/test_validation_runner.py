@@ -1247,3 +1247,97 @@ def test_frozen_inventory_still_rejects_runtime_or_source_mutations(prepared, mo
     assert sum(call[-1] == "loop" for call in harness.calls) == 1
     assert not any(call[-1] == "stop" for call in harness.calls)
     assert not harness.retired
+
+
+# ---- 2.18: a plan may allow retries of malformed visual replies ---------------------------------------------------------------------
+
+import hashlib as _hashlib  # noqa: E402
+
+
+def malformed_attempt(number):
+    return {"attempt": number, "error": "Every visual check requires a Boolean and a specific bounded observation.",
+            "finish_reason": "stop", "request_id": "r%d" % number, "content": "{}", "content_chars": 2, "content_truncated": False,
+            "content_sha256": _hashlib.sha256(b"{}").hexdigest(),
+            "usage": {"prompt_tokens": 10, "completion_tokens": 4, "total_tokens": 14}}
+
+
+def retried_fixture(tmp_path, monkeypatch, allowed=2, used=1):
+    worker = make_prepared(tmp_path, monkeypatch, visual_retries=allowed)[0]
+    work, controller, capture_dir, review_dir, aggregate = visual_fixture(worker)
+    aggregate.update(malformed_retries_allowed=allowed, malformed_retries_used=used, max_native_calls=5 * (1 + allowed))
+    if used:
+        path = review_dir / "desktop-title.json"
+        report = runner.load(path)
+        report.update(native_post_attempts=1 + used, malformed_attempts=[malformed_attempt(n) for n in range(1, used + 1)],
+                      malformed_retries_allowed=allowed)
+        write_json(path, report)
+        for key in aggregate["usage"]:
+            aggregate["usage"][key] += used * {"prompt_tokens": 10, "completion_tokens": 4, "total_tokens": 14}[key]
+    write_json(review_dir / "aggregate.json", aggregate)
+    return worker, work, controller, review_dir, aggregate
+
+
+@pytest.mark.parametrize("value,ok", [(0, True), (1, True), (3, True), (4, False), (-1, False), (True, False), ("2", False), (1.5, False)])
+def test_the_plan_validates_visual_retries(tmp_path, monkeypatch, value, ok):
+    if ok:
+        assert make_prepared(tmp_path, monkeypatch, visual_retries=value)[0].plan["visual_retries"] == value
+    else:
+        with pytest.raises(LocalError, match="visual_retries"):
+            make_prepared(tmp_path, monkeypatch, visual_retries=value)
+
+
+def test_a_retried_review_is_accepted_when_the_plan_allowed_it_and_the_usage_adds_up(tmp_path, monkeypatch):
+    worker, work, controller, _, _ = retried_fixture(tmp_path, monkeypatch)
+    assert worker.visual_evidence(work, "M1", controller, "qwen36") is True
+
+
+@pytest.mark.parametrize("fault", ["aggregate_claims_more", "aggregate_silent", "usage_without_failed_attempt", "used_miscounted"])
+def test_retry_evidence_must_match_the_plan_and_account_for_every_attempt(tmp_path, monkeypatch, fault):
+    worker, work, controller, review_dir, aggregate = retried_fixture(tmp_path, monkeypatch)
+    if fault == "aggregate_claims_more":
+        aggregate["malformed_retries_allowed"] = 3
+    elif fault == "aggregate_silent":
+        aggregate.pop("malformed_retries_allowed")
+    elif fault == "usage_without_failed_attempt":
+        aggregate["usage"]["total_tokens"] -= 14
+    else:
+        aggregate["malformed_retries_used"] = 0
+    write_json(review_dir / "aggregate.json", aggregate)
+    with pytest.raises(LocalError):
+        worker.visual_evidence(work, "M1", controller, "qwen36")
+
+
+def test_retries_recorded_in_a_batch_that_did_not_allow_them_are_refused(tmp_path, monkeypatch):
+    worker, work, controller, review_dir, aggregate = retried_fixture(tmp_path, monkeypatch)
+    worker.plan["visual_retries"] = 0
+    with pytest.raises(LocalError):
+        worker.visual_evidence(work, "M1", controller, "qwen36")
+
+
+@pytest.mark.parametrize("retries,expected", [(0, None), (2, "2")])
+def test_the_capture_review_is_asked_for_retries_only_when_the_plan_allows_them(tmp_path, monkeypatch, retries, expected):
+    worker = make_prepared(tmp_path, monkeypatch, **({"visual_retries": retries} if retries else {}))[0]
+    work, controller, capture_dir, review_dir, aggregate = visual_fixture(worker)
+    if retries:
+        aggregate.update(malformed_retries_allowed=retries, malformed_retries_used=0, max_native_calls=15)
+        write_json(review_dir / "aggregate.json", aggregate)
+    binding = runner.load(work / "frozen-inputs.json")
+    prepared_job = (work.name, work, controller, worker.root / "fixtures" / work.name / "M1",
+                    worker.root / ("host-state-" + work.name), {key: binding[key] for key in ("controller", "fixture")})
+    harness = managed_job_fixture(worker, monkeypatch, loop_code=0, prepared_job=prepared_job)
+    seen = []
+
+    def command(argv, **kwargs):
+        if "llmstack.tools.check_spark_capture" in argv:
+            seen.append([str(a) for a in argv])
+            return 0
+        return harness.command(argv, **kwargs)
+    monkeypatch.setattr(worker, "command", command)
+    monkeypatch.setattr(worker, "accepted", lambda *a, **k: {"status": "accepted", "stage": "M1", "work": str(work), "passed": 12, "total": 12})
+    monkeypatch.setattr(worker.helper, "browser_tree_hash", lambda *a: "a" * 64)
+    worker.run_job(worker.plan["models"][0], "M1", None)
+    (argv,) = seen
+    if expected is None:
+        assert "--malformed-retries" not in argv
+    else:
+        assert argv[argv.index("--malformed-retries") + 1] == expected

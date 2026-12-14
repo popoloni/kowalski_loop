@@ -289,6 +289,27 @@ def test_without_the_option_the_run_never_passes_inheritance(tmp_path, monkeypat
     assert all(len(extra) <= 4 for extra in seen)
 
 
+def quality_record(worker, **kwargs):
+    work, _ = evidence(worker, round_=2, cls="quality", **kwargs)
+    return work, {"ids": ["AC-1.3"], "opened": ["AC-1.3"], "carried": [], "basis": [basis_entry(worker, 1)], "job_status": "escalated"}
+
+
+def test_a_quality_criterion_is_refused_at_acceptance_unless_the_plan_allows_the_class(worker, tmp_path, monkeypatch):
+    work, record = quality_record(worker)
+    with pytest.raises(LocalError, match="not justified"):
+        worker.accepted(work, "M1", debt=record)
+    allowing = make_prepared(tmp_path / "allowing", monkeypatch, debt={"allow_classes": ["quality"]}, max_rounds=3)[0]
+    work, record = quality_record(allowing)
+    assert allowing.accepted(work, "M1", debt=record)["status"] == "accepted_with_debt"
+
+
+@pytest.mark.parametrize("bad", [{"allow_classes": ["visual"]}, {"allow_classes": "quality"}, {"allow_classes": ["rules"]},
+                                 {"allow_classes": ["quality", "quality"]}])
+def test_the_plan_may_name_allowed_classes_and_nothing_else(tmp_path, monkeypatch, bad):
+    with pytest.raises(LocalError):
+        make_prepared(tmp_path, monkeypatch, debt=bad)
+
+
 # ---- run_job: the escalated job closes with debt only through the full gate -----------------------------------------
 
 from tests.three_loop.test_validation_runner import managed_job_fixture, reject_positive_visual, visual_fixture  # noqa: E402
@@ -356,6 +377,12 @@ def test_an_ineligible_stage_fails_exactly_as_before_and_never_reaches_the_visio
     assert outcome["status"] == "failed" and outcome["debt_refused"] == why and outcome["returncode"] == 2
     assert calls == [] and not any("llmstack.tools.check_spark_capture" in call for call in harness.calls)
     assert not (work / "M1-gate.json").exists()
+
+
+def test_an_allowed_quality_class_lets_the_job_close_with_debt_through_the_vision_gate(tmp_path, monkeypatch):
+    allowing = make_prepared(tmp_path, monkeypatch, debt={"allow_classes": ["quality"]}, max_rounds=3)[0]
+    outcome, calls, _, _ = debt_job(allowing, monkeypatch, cls="quality")
+    assert outcome["status"] == "accepted_with_debt" and outcome["debt"]["opened"] == ["AC-1.3"] and [c["visual"] for c in calls] == [False, True]
 
 
 def test_without_the_option_an_escalated_job_is_a_plain_failure(tmp_path, monkeypatch):
@@ -565,8 +592,11 @@ def test_debt_off_keeps_the_previous_behaviour_everywhere(tmp_path, monkeypatch,
 
 def test_the_batch_records_which_thresholds_it_ran_with(tmp_path, monkeypatch):
     custom = plan_with(tmp_path, monkeypatch, max_per_stage=1, max_total=2, min_stage="M4")
-    assert custom.debt_limits() == {"max_per_stage": 1, "max_total": 2, "min_stage": "M4"}
+    assert custom.debt_limits() == {"max_per_stage": 1, "max_total": 2, "min_stage": "M4", "allow_classes": []}
     assert runner.load(custom.manifest_path)["plan"]["debt"] == {"max_per_stage": 1, "max_total": 2, "min_stage": "M4"}
+    allowing = plan_with(tmp_path / "allowing", monkeypatch, allow_classes=["quality"])
+    assert allowing.debt_limits()["allow_classes"] == ["quality"]
+    assert runner.load(allowing.manifest_path)["plan"]["debt"] == {"allow_classes": ["quality"]}
 
 
 def test_acceptance_without_debt_still_works_with_a_helper_frozen_before_2_14(worker, monkeypatch):

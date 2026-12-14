@@ -30,6 +30,8 @@ MAX_IMAGE_BYTES = 2 * 1024 * 1024
 MAX_SIDE = 1024
 MAX_OUTPUT_TOKENS = 512
 REQUEST_TIMEOUT = 300
+MAX_MALFORMED_RETRIES = 3
+MAX_RECORDED_REPLY = 4000   # characters of a malformed reply kept as evidence
 CHECKS = ('nonblank_scene', 'maze_visible', 'hud_readable', 'layout_intact')
 STAGES = tuple('M' + str(number) for number in range(1, 7))
 
@@ -323,7 +325,24 @@ def _usage(response):
     return result
 
 
-def check(model_config: Path, screenshot: Path, stage: str, *, label=None, client_factory=OMLXClient, poster=post_image):
+def _malformed_record(number, message, choice, request_id, usage, error):
+    """What a reply that was received completely but is not a valid verdict leaves behind (bounded, with a hash of the whole text)."""
+    content = message.get('content')
+    record = {'attempt': number, 'error': error, 'finish_reason': choice.get('finish_reason'), 'request_id': request_id, 'usage': usage}
+    if isinstance(content, str):
+        record.update(content=content[:MAX_RECORDED_REPLY], content_chars=len(content), content_truncated=len(content) > MAX_RECORDED_REPLY,
+                      content_sha256=hashlib.sha256(content.encode('utf-8', 'replace')).hexdigest())
+    else:
+        record.update(content=None, content_chars=0, content_truncated=False, content_sha256=None)
+    return record
+
+
+def check(model_config: Path, screenshot: Path, stage: str, *, label=None, client_factory=OMLXClient, poster=post_image,
+          malformed_retries=0):
+    """One bounded review. A reply that arrives complete but is not a valid verdict is always recorded (`malformed_attempts`);
+    with malformed_retries > 0 the same request is sent again, up to that many extra times. Nothing else is ever retried:
+    a transport failure, an incomplete or unexpected reply, a settings change, or a valid verdict (even a negative one)
+    ends the review."""
     started = time.monotonic()
     report = {'revision': REVISION, 'started_at': now(), 'stage': stage, 'label': label,
               'status': 'automated_visual_fail', 'passed': False, 'native_post_attempts': 0,
@@ -336,6 +355,10 @@ def check(model_config: Path, screenshot: Path, stage: str, *, label=None, clien
                             'scope': 'Byte/dimension/output bounds; HTTP timeout does not cancel native work.'},
               'scope': 'Automated screenshot observation only; independent deterministic acceptance remains separate.'}
     try:
+        if type(malformed_retries) is not int or not 0 <= malformed_retries <= MAX_MALFORMED_RETRIES:
+            raise LocalError(f'malformed_retries must be an integer from 0 to {MAX_MALFORMED_RETRIES}.')
+        if malformed_retries:
+            report['malformed_retries_allowed'] = malformed_retries
         data, report['screenshot'] = read_png(screenshot)
         raw_config = Path(model_config).read_bytes()
         model = validate_model(_strict_json(raw_config))
@@ -349,28 +372,37 @@ def check(model_config: Path, screenshot: Path, stage: str, *, label=None, clien
         before = _discover(client)
         report['backend'] = before
         payload = make_payload(model['api_model'], data, stage)
-        report['native_post_attempts'] = 1
-        report['generation_state_uncertain'] = True
-        response, request_id = poster(model, payload)
-        report['native_response_received'] = True
-        report['generation_state_uncertain'] = False
-        report['native_request_id'] = request_id
-        report['usage'] = _usage(response)
-        if response.get('model') != model['api_model']:
-            raise LocalError('Visual native response model differs from the explicit model ID.', 502)
-        after = _discover(client)
-        if before != after or Path(model_config).read_bytes() != raw_config:
-            raise LocalError('Visual model/configuration evidence changed during inference.', 503)
-        report['postflight_verified'] = True
-        choices = response.get('choices')
-        if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
-            raise LocalError('Visual native response must contain one completed choice.', 502)
-        choice = choices[0]
-        message = choice.get('message')
-        if (choice.get('finish_reason') != 'stop' or not isinstance(message, dict)
-                or message.get('tool_calls') or message.get('reasoning_content') or message.get('refusal')):
-            raise LocalError('Visual native response is incomplete, refused, or contains unexpected tool/reasoning output.', 502)
-        verdict = parse_verdict(message.get('content'), stage)
+        malformed = []
+        for number in range(1, malformed_retries + 2):
+            report['native_post_attempts'] = number
+            report['generation_state_uncertain'] = True
+            response, request_id = poster(model, payload)
+            report['native_response_received'] = True
+            report['generation_state_uncertain'] = False
+            report['native_request_id'] = request_id
+            report['usage'] = _usage(response)
+            if response.get('model') != model['api_model']:
+                raise LocalError('Visual native response model differs from the explicit model ID.', 502)
+            after = _discover(client)
+            if before != after or Path(model_config).read_bytes() != raw_config:
+                raise LocalError('Visual model/configuration evidence changed during inference.', 503)
+            report['postflight_verified'] = True
+            choices = response.get('choices')
+            if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
+                raise LocalError('Visual native response must contain one completed choice.', 502)
+            choice = choices[0]
+            message = choice.get('message')
+            if (choice.get('finish_reason') != 'stop' or not isinstance(message, dict)
+                    or message.get('tool_calls') or message.get('reasoning_content') or message.get('refusal')):
+                raise LocalError('Visual native response is incomplete, refused, or contains unexpected tool/reasoning output.', 502)
+            try:
+                verdict = parse_verdict(message.get('content'), stage)
+                break
+            except LocalError as exc:
+                malformed.append(_malformed_record(number, message, choice, request_id, report['usage'], str(exc)))
+                report['malformed_attempts'] = malformed
+                if number == malformed_retries + 1:
+                    raise
         report['verdict'] = verdict
         converted = {key: value['passed'] for key, value in _strict_json(message['content'])['checks'].items()
                      if type(value['passed']) is not bool}
@@ -399,6 +431,8 @@ def main(argv=None):
     parser.add_argument('--stage', required=True, choices=STAGES)
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--label')
+    parser.add_argument('--malformed-retries', type=int, default=0, choices=range(MAX_MALFORMED_RETRIES + 1), metavar='0-%d' % MAX_MALFORMED_RETRIES,
+                        help='extra attempts when a complete reply is not a valid verdict (default 0; every malformed reply is recorded)')
     args = parser.parse_args(argv)
     # Reserve the evidence destination before any native work. Re-running the
     # same command cannot silently duplicate inference or overwrite its record.
@@ -409,7 +443,7 @@ def main(argv=None):
     except (OSError, ValueError, LocalError):
         print('Visual report destination is unavailable or already exists; inference was not submitted.')
         return 2
-    report = check(args.model_config, args.screenshot, args.stage, label=args.label)
+    report = check(args.model_config, args.screenshot, args.stage, label=args.label, malformed_retries=args.malformed_retries)
     try:
         write_json(args.output, report)
     except (OSError, ValueError, LocalError):

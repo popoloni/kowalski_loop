@@ -1,8 +1,9 @@
 """Review a captured Spark candidate with at most five serial native image calls.
 
 The caller must stop/serialize coding first. Reading an idle relay state is an
-observation, not a lease on the native server. This command never retries a POST,
-starts a service, or claims a human review. Original browser criteria stay separate.
+observation, not a lease on the native server. This command never retries a POST
+on its own: only when the caller allows it (malformed_retries) is a complete reply that is not a valid verdict asked for again,
+at most that many extra times per image, and every such reply is recorded. It never starts a service or claims a human review. Original browser criteria stay separate.
 """
 from __future__ import annotations
 
@@ -119,13 +120,32 @@ def _manifest(path):
     return manifest, digest, records
 
 
-def _result(report, image, model_id, config_sha, stage):
+MALFORMED_KEYS = {'attempt', 'error', 'finish_reason', 'request_id', 'usage', 'content', 'content_chars', 'content_truncated', 'content_sha256'}
+
+
+def _malformed(report, retries):
+    """The recorded malformed replies of one image, validated: numbered from 1, complete, within the allowed retries."""
+    entries = report.get('malformed_attempts', [])
+    if not isinstance(entries, list) or len(entries) > retries:
+        raise LocalError('Visual report records more malformed replies than the batch allows.', 502)
+    for number, entry in enumerate(entries, 1):
+        if not isinstance(entry, dict) or set(entry) != MALFORMED_KEYS or entry['attempt'] != number:
+            raise LocalError('Visual report has an invalid malformed-reply record.', 502)
+        visual._usage({'usage': entry['usage']})
+    return entries
+
+
+def _result(report, image, model_id, config_sha, stage, retries=0):
     if not isinstance(report, dict):
         raise LocalError('Visual checker did not return a report.', 502)
     if report.get('generation_state_uncertain') is not False:
         raise LocalError('Visual generation is uncertain; no further native call is permitted.', 503)
+    if 'verdict' not in report and isinstance(report.get('error'), str):
+        # Say why the review failed instead of the secondary "schema or stage is invalid" that parsing a missing verdict would give.
+        raise LocalError('Visual review failed: ' + report['error'], 502)
+    malformed = _malformed(report, retries)
     if (report.get('native_response_received') is not True or report.get('postflight_verified') is not True
-            or type(report.get('native_post_attempts')) is not int or report['native_post_attempts'] != 1
+            or type(report.get('native_post_attempts')) is not int or report['native_post_attempts'] != 1 + len(malformed)
             or report.get('model') != model_id or report.get('stage') != stage
             or report.get('label') != image['label']
             or not isinstance(report.get('config'), dict) or report['config'].get('sha256') != config_sha):
@@ -146,7 +166,7 @@ def _result(report, image, model_id, config_sha, stage):
 
 
 def review(model_config, capture_manifest, output_dir, relay_state=None, *,
-           checker=visual.check, identity_reader=listener_identity):
+           checker=visual.check, identity_reader=listener_identity, malformed_retries=0):
     """Reserve a fresh evidence directory, then run zero to five serial reviews."""
     out = Path(output_dir).absolute()
     try:
@@ -154,12 +174,14 @@ def review(model_config, capture_manifest, output_dir, relay_state=None, *,
     except OSError:
         raise LocalError('Batch output must be a new directory; existing evidence cannot be reused.') from None
     report = {'revision': REVISION, 'started_at': now(), 'status': 'review_in_progress', 'passed': False,
-              'generation_state_uncertain': False, 'max_native_calls': 5, 'review_calls': 0,
+              'generation_state_uncertain': False, 'max_native_calls': 5 * (1 + malformed_retries), 'review_calls': 0,
               'reviews': [], 'failed_checks': [], 'human_review_required': False,
               'review_mode': 'automated_native', 'usage_complete': True,
               'usage': {'prompt_tokens': 0, 'completion_tokens': 0, 'total_tokens': 0},
               'scope': 'Automated screenshot checks only; original deterministic browser acceptance remains required.',
               'candidate_integrity_scope': 'Capture manifest before/after hashes; container game paths are not read on the host.'}
+    if malformed_retries:
+        report.update(malformed_retries_allowed=malformed_retries, malformed_retries_used=0)
     aggregate = out / 'aggregate.json'
     write_json(aggregate, {**report, 'generation_state_uncertain': True}, exclusive=True)
     try:
@@ -188,7 +210,8 @@ def review(model_config, capture_manifest, output_dir, relay_state=None, *,
             report['generation_state_uncertain'] = True
             write_json(aggregate, report)
             try:
-                result = checker(Path(model_config), image['path'], manifest['stage'], label=image['label'])
+                result = checker(Path(model_config), image['path'], manifest['stage'], label=image['label'],
+                                 **({'malformed_retries': malformed_retries} if malformed_retries else {}))
             except Exception:
                 report['usage_complete'] = False
                 raise LocalError('Visual checker raised before settling its reserved call; no retry is permitted.', 503) from None
@@ -198,15 +221,21 @@ def review(model_config, capture_manifest, output_dir, relay_state=None, *,
             report['reviews'].append(entry)
             report['generation_state_uncertain'] = not isinstance(result, dict) or result.get('generation_state_uncertain') is not False
             try:
-                usage = visual._usage({'usage': result.get('usage')}) if isinstance(result, dict) else None
-                if usage is None:
+                if not isinstance(result, dict):
                     raise LocalError('Missing usage')
-                for key in report['usage']:
-                    report['usage'][key] += usage[key]
+                recorded = result.get('malformed_attempts') or []
+                if malformed_retries:
+                    report['malformed_retries_used'] += max(0, len(recorded) - (0 if 'verdict' in result else 1))
+                spent = [visual._usage({'usage': entry.get('usage')}) for entry in recorded if isinstance(entry, dict)]
+                if 'verdict' in result or not recorded:   # a final failed attempt is already among the recorded ones
+                    spent.append(visual._usage({'usage': result.get('usage')}))
+                for usage in spent:
+                    for key in report['usage']:
+                        report['usage'][key] += usage[key]
             except LocalError:
                 report['usage_complete'] = False
             _guard(model, relay_state, identity_reader, pinned)
-            verdict = _result(result, image, model['api_model'], config_sha, manifest['stage'])
+            verdict = _result(result, image, model['api_model'], config_sha, manifest['stage'], malformed_retries)
             if visual.read_png(image['path'])[1] != image['metadata']:
                 raise LocalError('Screenshot changed while it was being reviewed.')
             failures = [{'image_id': image['id'], 'check': key, 'evidence': value['evidence']}
@@ -245,9 +274,12 @@ def main(argv=None):
     parser.add_argument('--capture-manifest', required=True, type=Path)
     parser.add_argument('--output-dir', required=True, type=Path)
     parser.add_argument('--relay-state', type=Path)
+    parser.add_argument('--malformed-retries', type=int, default=0, choices=range(visual.MAX_MALFORMED_RETRIES + 1),
+                        metavar='0-%d' % visual.MAX_MALFORMED_RETRIES,
+                        help='extra attempts per image when a complete reply is not a valid verdict (default 0)')
     args = parser.parse_args(argv)
     try:
-        result = review(args.model_config, args.capture_manifest, args.output_dir, args.relay_state)
+        result = review(args.model_config, args.capture_manifest, args.output_dir, args.relay_state, malformed_retries=args.malformed_retries)
     except LocalError as exc:
         print(str(exc))
         return 2

@@ -11,16 +11,19 @@ from .reference.config import DEBT_MAX_IDS
 ELIGIBLE_REASONS = ("stagnation", "attempt_budget_exhausted", "turn_budget_no_edits")
 # Structural, hook-contract, visual and whole-game quality criteria are never waived.
 INELIGIBLE_CLASSES = ("visual", "hook-contract", "dom", "quality", "real-play")
-# Default thresholds; the batch plan's `debt` object may override the first three (see limits_from).
+# 2.17: a plan may opt in to waiving these two (debt.allow_classes). The other three stay refused whatever the plan says: without
+# the hook contract or the DOM the verifier cannot judge the game at all, and the visual gate is a separate decision.
+ALLOWABLE_CLASSES = ("quality", "real-play")
+# Default thresholds; the batch plan's `debt` object may override any of LIMIT_KEYS (see limits_from).
 MAX_NEW_PER_STAGE = 2   # criteria one stage may newly open as debt
 MAX_TOTAL = 3           # criteria open at once, new plus carried
 MIN_STAGE = "M3"        # never before this stage
 CONSTANT_ROUNDS = 2     # the same failing set at the end of this many consecutive rounds of the stage
-LIMIT_KEYS = ("max_per_stage", "max_total", "min_stage")
+LIMIT_KEYS = ("max_per_stage", "max_total", "min_stage", "allow_classes")
 
 
 def defaults() -> dict:
-    return {"max_per_stage": MAX_NEW_PER_STAGE, "max_total": MAX_TOTAL, "min_stage": MIN_STAGE}
+    return {"max_per_stage": MAX_NEW_PER_STAGE, "max_total": MAX_TOTAL, "min_stage": MIN_STAGE, "allow_classes": []}
 
 
 def enabled(option) -> bool:
@@ -43,6 +46,15 @@ def limits_from(option, stages=()) -> dict:
         raise ValueError(f"debt.max_per_stage must not exceed debt.max_total, which is at most {DEBT_MAX_IDS}")
     if not isinstance(limits["min_stage"], str) or (stages and limits["min_stage"] not in stages):
         raise ValueError("debt.min_stage must be one of " + ", ".join(stages))
+    classes = limits["allow_classes"]
+    if not isinstance(classes, (list, tuple)) or any(not isinstance(name, str) for name in classes) or len(set(classes)) != len(classes):
+        raise ValueError("debt.allow_classes must be a list of distinct class names")
+    never = [name for name in classes if name in INELIGIBLE_CLASSES and name not in ALLOWABLE_CLASSES]
+    if never:
+        raise ValueError(f"debt.allow_classes: {', '.join(never)} can never be waived (only {', '.join(ALLOWABLE_CLASSES)} may be allowed)")
+    if any(name not in ALLOWABLE_CLASSES for name in classes):
+        raise ValueError("debt.allow_classes may only name " + ", ".join(ALLOWABLE_CLASSES))
+    limits["allow_classes"] = sorted(classes)
     return limits
 
 
@@ -83,7 +95,8 @@ def propose(stage, stages, summary, carried, prior, limits=None):
         return None, "earlier_milestone_failure"
     if len(new) > limits["max_per_stage"] or len(ids) > limits["max_total"]:
         return None, "too_many_failing_criteria"
-    if any(str(row.get("cls", "")) in INELIGIBLE_CLASSES for row in new):
+    refused = [name for name in INELIGIBLE_CLASSES if name not in limits.get("allow_classes", ())]
+    if any(str(row.get("cls", "")) in refused for row in new):
         return None, "ineligible_class"
     needed = CONSTANT_ROUNDS - 1
     if len(prior) < needed or any(entry.get("failing") != ids for entry in prior[-needed:]):

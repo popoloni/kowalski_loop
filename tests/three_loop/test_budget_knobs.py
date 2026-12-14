@@ -80,7 +80,7 @@ def test_result_json_records_both_budget_knobs(tmp_path, monkeypatch):
     worker.run()
     saved = json.loads((worker.batch / "result.json").read_text())
     assert saved["settings"] == {"max_turns": 12, "read_lines": 80, "context_tokens": 49152}
-    assert saved["controller_revision"] == "2.16-generic-batch"
+    assert saved["controller_revision"] == "2.18-visual-retries"
 
 
 # ---- engine options carried by the plan -------------------------------------------------------------------------

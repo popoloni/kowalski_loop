@@ -55,7 +55,7 @@ def fixture(tmp_path):
     relay_path.write_text(json.dumps(relay))
     calls = []
 
-    def checker(config, screenshot, stage, *, label):
+    def checker(config, screenshot, stage, *, label, malformed_retries=0):
         image_id = screenshot.stem
         reserved = json.loads((tmp_path / 'batch' / (image_id + '.json')).read_text())
         assert reserved['status'] == 'review_not_completed' and reserved['generation_state_uncertain'] is True
@@ -353,3 +353,107 @@ def test_qwen4_batch_uses_real_single_image_policy_and_matching_model(fixture, e
             assert report['model'] == visual.QWEN4_MODEL_ID
     else:
         assert len(posts) == 0 and result['review_calls'] == 1
+
+
+# ---- malformed replies: retried inside one image's review, fully accounted for --------------------------------------------------------
+
+def attempt(number, **changes):
+    return {'attempt': number, 'error': 'Every visual check requires a Boolean and a specific bounded observation.',
+            'finish_reason': 'stop', 'request_id': 'req-%d' % number, 'content': '{"bad": true}', 'content_chars': 13,
+            'content_truncated': False, 'content_sha256': hashlib.sha256(b'{"bad": true}').hexdigest(),
+            'usage': {'prompt_tokens': 100, 'completion_tokens': 30, 'total_tokens': 130}, **changes}
+
+
+def with_retry(fixture, image_id='phone-title', count=1):
+    def checker(*args, **kwargs):
+        report = fixture['checker'](*args, **kwargs)
+        if args[1].stem == image_id:
+            report.update(native_post_attempts=1 + count, malformed_attempts=[attempt(n) for n in range(1, count + 1)],
+                          malformed_retries_allowed=kwargs['malformed_retries'])
+        return report
+    return checker
+
+
+def test_retries_are_only_requested_from_the_checker_when_enabled(fixture):
+    seen = []
+
+    def checker(*args, **kwargs):
+        seen.append(kwargs)
+        return fixture['checker'](*args, **kwargs)
+    fixture['run'](checker)
+    assert all('malformed_retries' not in kwargs for kwargs in seen)
+    import shutil
+    shutil.rmtree(fixture['root'] / 'batch')
+    seen.clear()
+    fixture['run'](checker, malformed_retries=2)
+    assert {kwargs['malformed_retries'] for kwargs in seen} == {2}
+
+
+def test_a_retried_review_passes_and_its_failed_attempts_are_added_to_the_usage(fixture):
+    result = fixture['run'](with_retry(fixture, count=2), malformed_retries=2)
+    assert result['status'] == 'automated_visual_pass', result.get('error')
+    assert result['review_calls'] == 5
+    assert result['usage'] == {'prompt_tokens': 700, 'completion_tokens': 260, 'total_tokens': 960}   # 5 x 140 + 2 x 130
+    assert result['malformed_retries_allowed'] == 2 and result['malformed_retries_used'] == 2 and result['max_native_calls'] == 15
+    assert result['usage_complete'] is True
+
+
+def test_the_default_aggregate_keeps_its_previous_shape(fixture):
+    result = fixture['run']()
+    assert result['max_native_calls'] == 5 and 'malformed_retries_allowed' not in result and 'malformed_retries_used' not in result
+
+
+@pytest.mark.parametrize('mutate', [
+    pytest.param(lambda r: r.update(native_post_attempts=3), id='attempt-count-too-high'),
+    pytest.param(lambda r: r.update(malformed_attempts=r['malformed_attempts'] * 3, native_post_attempts=4), id='more-than-allowed'),
+    pytest.param(lambda r: r['malformed_attempts'][0].pop('content_sha256'), id='missing-field'),
+    pytest.param(lambda r: r['malformed_attempts'][0]['usage'].update(total_tokens=1), id='bad-usage'),
+    pytest.param(lambda r: r['malformed_attempts'][0].update(attempt=2), id='bad-numbering'),
+])
+def test_inconsistent_retry_evidence_stops_the_review(fixture, mutate):
+    inner = with_retry(fixture)
+
+    def checker(*args, **kwargs):
+        report = inner(*args, **kwargs)
+        if args[1].stem == 'phone-title':
+            mutate(report)
+        return report
+    result = fixture['run'](checker, malformed_retries=2)
+    assert result['passed'] is False and result['review_calls'] == 4
+
+
+def test_retry_evidence_is_refused_when_the_batch_did_not_allow_retries(fixture):
+    def checker(*args, **kwargs):
+        report = fixture['checker'](*args, **kwargs)
+        if args[1].stem == 'phone-title':
+            report.update(native_post_attempts=2, malformed_attempts=[attempt(1)])
+        return report
+    assert fixture['run'](checker)['passed'] is False
+
+
+def test_an_image_whose_replies_stay_malformed_ends_the_review_with_the_real_reason_and_full_usage(fixture):
+    def checker(*args, **kwargs):
+        report = fixture['checker'](*args, **kwargs)
+        if args[1].stem == 'phone-title':
+            report.pop('verdict')
+            report.update(status='automated_visual_fail', passed=False, native_post_attempts=3,
+                          malformed_attempts=[attempt(n) for n in (1, 2, 3)], malformed_retries_allowed=2,
+                          error=attempt(1)['error'], usage={'prompt_tokens': 100, 'completion_tokens': 30, 'total_tokens': 130})
+        return report
+    result = fixture['run'](checker, malformed_retries=2)
+    assert result['passed'] is False and result['review_calls'] == 4
+    assert 'Every visual check requires' in result['error']          # not the secondary "schema or stage is invalid"
+    assert result['usage'] == {'prompt_tokens': 600, 'completion_tokens': 210, 'total_tokens': 810}   # 3 x 140 + 3 x 130 (each attempt counted once)
+    assert result['usage_complete'] is True and result['generation_state_uncertain'] is False
+
+
+def test_the_real_error_is_shown_even_without_retries(fixture):
+    def checker(*args, **kwargs):
+        report = fixture['checker'](*args, **kwargs)
+        if args[1].stem == 'desktop-title':
+            report.pop('verdict')
+            report.update(status='automated_visual_fail', passed=False, malformed_attempts=[attempt(1)], error=attempt(1)['error'])
+        return report
+    result = fixture['run'](checker)
+    assert 'Every visual check requires' in result['error'] and result['review_calls'] == 2
+    assert result['usage'] == {'prompt_tokens': 200, 'completion_tokens': 70, 'total_tokens': 270}

@@ -161,9 +161,13 @@ def validate_plan(plan):
         raise LocalError("l3_library must be an absolute path.")
     if plan.get("prompt_aids", False) not in (True, False):
         raise LocalError("prompt_aids must be a Boolean.")
+    if "visual_retries" in plan:
+        retries = plan["visual_retries"]
+        if type(retries) is not int or not 0 <= retries <= 3 or profile != "spark":
+            raise LocalError("visual_retries must be an integer from 0 to 3 and applies to the spark profile only.")
     if "debt" in plan:
         if type(plan["debt"]) is not bool and not isinstance(plan["debt"], dict):
-            raise LocalError("debt must be a Boolean or an object with max_per_stage, max_total and min_stage.")
+            raise LocalError("debt must be a Boolean or an object with max_per_stage, max_total, min_stage and allow_classes.")
         try:
             debt_policy.limits_from(plan["debt"], STAGES)
         except ValueError as error:
@@ -928,6 +932,9 @@ class Worker:
         review_dir = work / (stage + "-vision-review")
         report = load(review_dir / "aggregate.json")
         model = next(m for m in self.plan["models"] if m["label"] == model_label)
+        retries = self.plan.get("visual_retries", 0)
+        if report.get("malformed_retries_allowed", 0) != retries:
+            raise LocalError("Visual evidence does not match the frozen model and capture.")
         config_sha = sha(controller / "visual-host-model.json")
         if (manifest.get("stage") != stage or report.get("stage") != stage
                 or report.get("model") != model["host_model"]["api_model"]
@@ -943,7 +950,7 @@ class Worker:
                 or len(report.get("reviews", [])) != 5):
             raise LocalError("Visual evidence does not match the frozen model and capture.")
         usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
-        failures = []
+        failures, used = [], 0
         for entry, image in zip(report["reviews"], images):
             filename = image["id"] + ".json"
             if (entry.get("image_id") != image["id"] or entry.get("report") != filename
@@ -951,7 +958,8 @@ class Worker:
                     or entry.get("negative_control") is not image["negative_control"]):
                 raise LocalError("Visual review image evidence is missing or reordered.")
             evidence = load(review_dir / filename)
-            verdict = capture._result(evidence, image, model["host_model"]["api_model"], config_sha, stage)
+            verdict = capture._result(evidence, image, model["host_model"]["api_model"], config_sha, stage, retries)
+            used += len(evidence.get("malformed_attempts", ()))
             if image["negative_control"]:
                 if (verdict["checks"]["nonblank_scene"]["passed"] is not False
                         or entry.get("calibration_passed") is not True):
@@ -963,7 +971,9 @@ class Worker:
                 failures.extend({"image_id": image["id"], "check": key, "evidence": value["evidence"]}
                                 for key, value in verdict["checks"].items() if not value["passed"])
             for key in usage:
-                usage[key] += evidence["usage"][key]
+                usage[key] += evidence["usage"][key] + sum(entry["usage"][key] for entry in evidence.get("malformed_attempts", ()))
+        if retries and report.get("malformed_retries_used") != used:
+            raise LocalError("Visual retry count does not match the recorded malformed replies.")
         if report.get("usage") != usage:
             raise LocalError("Visual usage does not match all five completed reviews.")
         passed = not failures
@@ -1250,7 +1260,9 @@ class Worker:
                 visual_code = self.command([self.plan["python"], "-m", "llmstack.tools.check_spark_capture",
                               "--model-config", controller / "visual-host-model.json", "--capture-manifest",
                               work / (stage + "-vision-capture/manifest.json"), "--output-dir", work / (stage + "-vision-review"),
-                              "--relay-state", host / "relay-state.json"], env=env, log=work / "vision-console.json", check=False)
+                              "--relay-state", host / "relay-state.json",
+                              *(["--malformed-retries", str(self.plan["visual_retries"])] if self.plan.get("visual_retries") else [])],
+                              env=env, log=work / "vision-console.json", check=False)
                 write_json(work / "vision-exit.json", {"returncode": visual_code})
                 native_guard(self.root, model["host_model"], expected, pinned)
                 passed = self.visual_evidence(work, stage, controller, model["label"], allow_rejection=True)

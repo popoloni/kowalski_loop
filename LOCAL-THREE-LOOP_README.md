@@ -1,6 +1,6 @@
 # Local three-loop with Kowalski — work summary and operating guide
 
-Written on 2026-12-13, updated on 2026-12-13 (generic batch). Reference controller revision: `2.16-generic-batch`.
+Written on 2026-12-13, updated on 2026-12-14 (visual retries). Reference controller revision: `2.18-visual-retries`.
 Italian version: [LOCAL-THREE-LOOP_LEGGIMI.md](LOCAL-THREE-LOOP_LEGGIMI.md) (same content; where they differ, the Italian version is authoritative).
 Source of the experimental content: working sessions on the Mac (64 GiB, oMLX + Qwen4-35B-A3B-4bit, Headroom, restricted Claude CLI).
 It does not replace the [main README](README.md) (installation, profiles, oMLX, Headroom) or
@@ -125,6 +125,8 @@ Note the two different meanings of "backend" in this guide: the *model backend* 
 | `2.14-technical-debt` | Optional technical debt (§3.3) + resume fixes (chained resume, frozen helpers, checkpoints with inherited debt). |
 | `2.15-work-item-rotation` | Work-item rotation, "honest" (tool-aware) lessons, failure learning skipped when nothing was edited, embedded workspace (experimental) and handling of oMLX's `invalid_tool_call` (§3.4). |
 | `2.16-generic-batch` | The batch runner becomes generic: `project` profile (any `threeloop.json`), execution backend `docker` or `local` (venv, no container or relay), CLI `bin/three_loop_batch.bash` in the repository (init/start/resume/status/doctor/discover/docker), `micro-textkit` example, Dockerfile template (§3.5). |
+| `2.17-debt-classes` | Opt-in `debt.allow_classes` (§3.3): a plan may let criteria of class `quality` and/or `real-play` become technical debt. Off by default (prompts, digests and behaviour identical). Also the fixes found in the first live runs of 2.16 (approvals in the generated config, Claude version check in `doctor`, metrics) and the reasoning-field classification in `protocol.py`. |
+| `2.18-visual-retries` | Malformed visual replies are always recorded (raw text bounded + hash) and the aggregate shows the real error; plan key `visual_retries` (0–3, spark, default 0) retries the same request when a *complete* reply is not a valid verdict. See §3.6. |
 
 ### 2.2 History of the Qwen4 batches (folder `work/qwen4-offline-NN`)
 
@@ -218,11 +220,14 @@ Plan key `debt`: absent/`false` = off; `true` or an object = on.
 | `max_per_stage` (1–5) | 2 | **New** criteria a stage may open as debt. |
 | `max_total` (1–10, ≥ `max_per_stage`) | 3 | Criteria open at once (new + inherited). |
 | `min_stage` (`M1`–`M6`) | `M3` | First stage that may carry debt. |
+| `allow_classes` (2.17: a list drawn from `quality`, `real-play`) | `[]` | Classes that, in addition to the default ones, may become debt. Only these two can be named: `visual`, `hook-contract` and `dom` are **never** waivable (listing them, or any other name, is refused when the plan is validated). |
 
 Conditions (all of them): the stage job escalated for stagnation / attempt budget / no edits; the earlier stages are accepted; the new
 criteria belong to the stage and are not of class `visual`, `hook-contract`, `dom`, `quality`, `real-play`; **the same set of
 failing tests appears at the end of 2 consecutive rounds** (needs `max_rounds ≥ 2`; the evidence is re-read from disk);
 then the **visual gate** runs as usual (a rejection is a failed round, never debt).
+
+**`allow_classes` (2.17).** By default the classes `visual`, `hook-contract`, `dom`, `quality` and `real-play` are refused for *new* debt. A plan can opt in to `quality` and `real-play` (never the other three). Every other rule above is unchanged. The choice is part of the frozen plan, so acceptance re-derives the debt with the same limits, and the chain of an earlier batch is re-verified with the **current** plan: a `resume` that must re-verify a debt on a `quality` criterion needs the same `allow_classes`, otherwise it stops with `ineligible_class` (fail-closed). Inherited debt is never judged again by class: only the criteria a stage opens are checked. The engine does not look at classes at all (it waives by id), which is why prompts and digests do not change. Why it exists: in batch 32 the last milestone stood at 81/84 and the only new failing criterion, AC-6.14, is `quality`; the class rule, not the number of criteria, refused the debt (§2.3). Allowing it makes the final outcome `completed_with_debt` (exit 3), never `completed`, and since M6 is the last milestone there is no later stage to repay it.
 
 Effects: the stage becomes `accepted_with_debt` (never `accepted`); the next stage receives `progress.debt_ids` (frozen);
 the engine accepts a milestone that fails only those ids **while they are failing at the checkpoint** (a repaired debt cannot be
@@ -259,6 +264,24 @@ come from more rounds (`max_rounds` up to 5).
   build/start the container; it replaces `replay_qwen4_only.py`, `retry_qwen4_m1.sh` and `check_qwen4_settings.sh` (which stay in the runs folder only as history).
 - New plan keys: `profile`, `project.config`, `execution`, `budget`; engine options exposed in `engine_options`: `workspace_map`, `embed_spec`.
 
+### 3.6 Version 2.18 — malformed visual replies (opt-in retries)
+
+Found live in `qwen36-offline-01`: the visual reviewer's reply for one screenshot was complete (`finish_reason: stop`) but not a valid verdict, so the whole gate stopped
+and the batch ended `blocked` — and the raw reply was not kept. 2.18 changes two things.
+
+- **Always recorded.** A reply that arrives complete but fails the verdict schema is stored in the image's report under `malformed_attempts`: attempt number, the error, `finish_reason`,
+  request id, usage, the text itself (first 4000 characters, with its length, a truncation flag and the SHA-256 of the whole text). The aggregate now reports the real
+  error ("Visual review failed: Every visual check requires …") instead of a secondary "schema or stage is invalid". This is on even with retries off.
+- **Retried only on request.** Plan key `visual_retries` (0–3, `spark` profile only; CLI `--visual-retries N`, batch file `options.visual_retries`; default 0 = as before).
+  With `N > 0` the **same request** is sent again, up to `N` extra times per image, **only** when the reply was complete and the settings did not change (the post-flight check
+  runs after every attempt). Nothing else is retried: a transport failure or timeout (the native state is uncertain, the review stops), an incomplete reply (`length`), tool calls or
+  reasoning in the reply, a wrong model, inconsistent usage, a settings change — and never a *valid* verdict, even a negative or inconclusive one (that is a judgement, not a malformation).
+  This is a deliberate, narrow exception to "no automatic replay", chosen by the plan and frozen in it.
+- **Accounting.** Every attempt counts: `native_post_attempts` = 1 + recorded malformed replies; the aggregate's `usage` includes the failed attempts; `max_native_calls` becomes
+  `5 × (1 + N)`; the aggregate records `malformed_retries_allowed` and `malformed_retries_used`. The runner re-derives all of it when it accepts the stage and refuses evidence
+  that does not match the plan (retries recorded in a batch that did not allow them, miscounted usage, a missing record). With retries off the reports keep their previous shape,
+  plus `malformed_attempts` only when a malformed reply actually occurred.
+
 ## 4. Tests
 
 Running them (always use `python -m pytest`, otherwise `from tests…` does not resolve):
@@ -266,10 +289,10 @@ Running them (always use `python -m pytest`, otherwise `from tests…` does not 
 ```bash
 cd /Users/enricopapalini/LocalAI/kowalski-unified
 env/bin/python -m pytest tests/three_loop -q -p no:cacheprovider     # engine, runner, memory, batch CLI (≈1300 tests, ~35 s)
-env/bin/python -m pytest tests -q -p no:cacheprovider                 # everything (2872 passed, 5 skipped by design, ~2.5 min)
+env/bin/python -m pytest tests -q -p no:cacheprovider                 # everything (2891 passed, 5 skipped by design, ~2.5 min)
 ```
 
-State: **all tests pass** (2872, 5 skipped: tokenizer-only/Bonsai subprocess checks and an explicit opt-in installed-CLI test). Two audit tests (`tests/audit/test_backend_dashboard.py::test_all_native_reasoning_fields_refused_in_non_thinking_mode[reasoning|thinking]`)
+State: **all tests pass** (2938, 5 skipped: tokenizer-only/Bonsai subprocess checks and an explicit opt-in installed-CLI test). Two audit tests (`tests/audit/test_backend_dashboard.py::test_all_native_reasoning_fields_refused_in_non_thinking_mode[reasoning|thinking]`)
 were already failing on the base code: they expected the "Unexpected reasoning" error and received "Unsupported native reasoning representation". Root cause:
 `protocol.openai_to_anthropic` judged the *representation* (`reasoning`/`thinking` are not supported) **before** looking at the mode, so in
 non-thinking mode a reasoning field other than `reasoning_content` was classified as an "unsupported representation" instead of as unexpected
@@ -327,7 +350,7 @@ How to tell a memory problem from a protocol one: `ps -p <oMLX pid>` (alive? RSS
 ## 6. Current state and known limits
 
 - **Spark Run 2D**: after batch 32 M1–M3 are accepted, M4 and M5 are `accepted_with_debt` (AC-4.7, AC-5.10) and **M6 stands at 81/84** with AC-6.14 (`quality`, not eligible for debt) the only new
-  failing criterion. Closing it needs either a fix by the model (two rounds with no edits suggest it will not form one), a change in the SPEC/test design, or an explicit operator decision to reclassify the criterion; the controller will not do that by itself.
+  failing criterion. Closing it needs either a fix by the model (two rounds with no edits suggest it will not form one), a change in the SPEC/test design, or an explicit operator decision: since 2.17 that decision is the plan option `debt.allow_classes: ["quality"]` (§3.3, commands in §8.11); the controller never takes it by itself.
 - Rotation and the other 2.15 options are verified by tests and by batch 31 (rotation worked), but `embed_workspace` **has not been
   tried live**: on M5 `sim.js` alone is ~52k numbered characters; you need `EMBED_CHARS≥100000` (≈31k tokens out of a 57k window) and
   there is a risk of overflowing the context. A possible unverified problem: Claude Code's `Edit` may require a previous `Read`.
@@ -638,7 +661,8 @@ wrappers `retry_qwen4_m1.sh` / `replay_qwen4_only.py`:
 | `--l3-carry on/off`, `--l3-library` | on | `L3_CARRY`, `L3_LIBRARY` | Cross-run L3 library. |
 | `--read-lines` | 40 | `READ_LINES` | Per-Read line limit stated in the rules. |
 | `--max-turns` | 20 | `MAX_TURNS` | Turns per conversation (1–60). |
-| `--debt on/off`, `--debt-max-per-stage`, `--debt-max-total`, `--debt-min-stage` | on, 2, 3, third milestone | `DEBT*` | Technical debt (§3.3). |
+| `--visual-retries N` | 0 | `plan.visual_retries` | Spark only: extra attempts when the visual reviewer's complete reply is not a valid verdict (§3.6). |
+| `--debt on/off`, `--debt-max-per-stage`, `--debt-max-total`, `--debt-min-stage`, `--debt-allow-class` | on, 2, 3, third milestone, none | `DEBT*` | Technical debt (§3.3). `--debt-allow-class quality` (or `real-play`; repeatable, or `options.debt.allow_classes` in the batch file) is the 2.17 opt-in. |
 | `--attempt-digest`, `--symbol-index`, `--learn-from-failures`, `--rotate-work-items`, `--tool-aware-lessons` | on | same names | Engine options 2.13–2.15 (`--embed-workspace` off). |
 | `--workspace-map`, `--embed-spec` | on / on if the SPEC ≤ 40 kB | `PROMPT_AIDS` | Workspace map and SPEC in the prompt (`project` profile). |
 | `--noop-limit` | 3 | `NOOP_LIMIT` | Consecutive attempts without edits before escalation. |
@@ -733,6 +757,95 @@ restricted Claude CLI → independent verifier → acceptance → L3, end to end
 What it does **not** prove: the round loop with best-checkpoint seeding, technical debt and `resume` in the `project` profile (the model passed everything first time, so those paths
 ran only offline), the `docker` backend for `project` jobs, and a project with a UI.
 
+### 8.11 Spark Run 2D: resuming Qwen4 with debt classes, and Qwen3.6 from scratch
+
+Both use the existing Spark runs folder and its running container (`docker` backend, `spark` profile) through the generic tool. Run them **one at a time**, from your Terminal:
+two batches cannot share oMLX (the controller requires it idle), and nothing here may start while another batch worker is running (`doctor` says so). The batch files live next to the old scripts:
+`<spark root>/batch-qwen4-2.17.json` and `<spark root>/batch-qwen36-2.17.json` (shown below so they can be adapted).
+
+```bash
+cd /Users/enricopapalini/LocalAI/kowalski-unified
+SPARK=/Users/enricopapalini/LocalAI/runs/spark-staged-20261129T214829Z
+```
+
+**One script runs both, one after the other:** `$SPARK/run-spark-2.17-sequence.sh` (first `--check`: guards + `doctor`, starts nothing). It checks that both batch files carry `allow_classes: ["quality"]`, fingerprints the code (`llmstack`, `examples/three-loop`, `bin`, `docker`) and **refuses to start Qwen3.6 if the code changed since Qwen4 began** (each batch freezes a copy of the repository when it is prepared, so "the same code" means nothing may be edited in between), runs `doctor` again before the second experiment (a Qwen4 batch that ends `blocked` can leave a preserved session: the script stops there rather than starting on top of it), keeps the Mac awake with `caffeinate` and logs to `$SPARK/sequence-2.17-<time>.log`. Qwen3.6 is started even if Qwen4 ended `bounded_failure`: they are independent experiments. Steps (0)–(2) below are what it does, and can be run by hand.
+
+```bash
+bash $SPARK/run-spark-2.17-sequence.sh --check     # guards + doctor only
+bash $SPARK/run-spark-2.17-sequence.sh             # both experiments (hours)
+```
+
+**(0) Read-only check of the new rule on the real evidence of batch 32** (no model call): with the default limits the last M6 round is refused for its class; with `quality` allowed the same evidence is approved.
+
+```bash
+env/bin/python - <<'CHECK_EOF'
+import json
+from llmstack.three_loop import debt
+summary = json.load(open("/Users/enricopapalini/LocalAI/runs/spark-staged-20261129T214829Z/work/qwen4-offline-32-qwen4-m6-r5/M6/summary.json"))
+stages = [f"M{n}" for n in range(1, 7)]
+ids = debt.failing_ids(summary["final_verification"])
+for allowed in ([], ["quality"]):
+    limits = debt.limits_from({"max_total": 4, "allow_classes": allowed}, stages)
+    print(allowed, debt.propose("M6", stages, summary, ["AC-4.7", "AC-5.10"], [{"failing": ids}], limits))
+CHECK_EOF
+```
+
+Expected: `[] (None, 'ineligible_class')` and `['quality'] ({'ids': [..., 'AC-6.14'], 'opened': ['AC-6.14'], ...}, None)`.
+
+**(1) Qwen4: continue batch 32 (M6) with `quality` allowed.** The new batch (`qwen4-offline-33`) re-verifies everything batch 32 accepted (M1–M5, including the two debts), seeds M6 from the best
+checkpoint (81/84) and, if two consecutive rounds end with the same failing set, closes M6 as `accepted_with_debt` after the visual gate (the M6 gate has never run yet and may still reject).
+Expect roughly one to two hours; the best possible result is `completed_with_debt` (exit 3).
+
+```bash
+bin/three_loop_batch.bash doctor $SPARK/batch-qwen4-2.17.json
+bin/three_loop_batch.bash resume $SPARK/batch-qwen4-2.17.json --from qwen4-offline-32          # waits for the worker
+bin/three_loop_batch.bash status $SPARK/batch-qwen4-2.17.json                                    # from another terminal
+```
+
+**(2) Qwen3.6-35B-A3B: the whole Spark series from scratch** (Wordfreq smoke first, then M1–M6; no earlier batch is reused, and the L3 library is empty for this model). The run is launched exactly like the Qwen4 one: **the batch files differ only in the model identity** (`label`, `api_model`, `target`), the batch-name prefix and the absence of `reuse_wordfreq` (Qwen3.6 has no accepted Wordfreq run to reuse). Context 65536, output 8192, 20 turns, thinking on with a 4096 budget and the same sampling (temperature 1.0) apply to both, so the two series differ in the model only. (Earlier Qwen3.6 runs used 49152 / 12 turns / 2048 / 0.6; to reproduce those instead, edit the `model` block.) The first request loads the model, which can take a minute.
+
+**What oMLX does by itself for Qwen3.6 (not set by Kowalski, not set for Qwen4).** oMLX keeps per-model settings in `~/.omlx/model_settings.json`. For `mlx-community--Qwen3.6-35B-A3B-4bit` they currently include **DFlash on** (speculative decoding: a small draft model, `z-lab/Qwen3.6-35B-A3B-DFlash`, proposes tokens that the main model verifies; in principle it changes speed, not the answers) and **TurboQuant KV cache on at 3 bits** (lossy compression of the attention cache, which *can* change quality). Qwen4 has neither. Kowalski neither starts nor configures them and does not hide them: the native settings are read before the batch and frozen in the plan. So the two series are "the same harness", not "the same server settings". If you want a like-for-like model comparison, turn those two off in oMLX **before** starting (a change after preparation makes the batch refuse to continue); if you want to say DFlash was active, confirm in `~/.omlx/logs/server.log` that the drafter was attached and speculative decoding ran.
+Debt is on with `quality` allowed, as for Qwen4, so the two series are comparable; to compare without it, delete `allow_classes` from the file (or use `--debt off` for no debt at all).
+
+```bash
+bin/three_loop_batch.bash doctor $SPARK/batch-qwen36-2.17.json
+bin/three_loop_batch.bash start  $SPARK/batch-qwen36-2.17.json                                   # creates qwen36-offline-01
+bin/three_loop_batch.bash status $SPARK/batch-qwen36-2.17.json
+# if it stops (bounded_failure / blocked): see section 9, then
+bin/three_loop_batch.bash resume $SPARK/batch-qwen36-2.17.json --from qwen36-offline-01 --max-rounds 5
+```
+
+The Qwen3.6 batch file (the Qwen4 one differs only in `name_prefix` = `qwen4-offline`, the model identity (`label`, `api_model`, `target`) and
+`options.reuse_wordfreq` = `qwen4-offline-05`):
+
+```json
+{ "root": "<SPARK>", "profile": "spark", "execution": {"backend": "docker", "container": "kowalski-spark-staged-20261129"},
+  "name_prefix": "qwen36-offline", "headroom": {"executable": "/work/headroom-runtime/bin/headroom"},
+  "model": {"label": "qwen36", "api_model": "mlx-community--Qwen3.6-35B-A3B-4bit",
+            "target": "~/.cache/huggingface/hub/models--mlx-community--Qwen3.6-35B-A3B-4bit/snapshots/38740b847e4cb78f352aba30aa41c76e08e6eb46",
+            "api_key_file": "<oMLX key file>", "text_only": true, "sampling": {"temp": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0},
+            "thinking": "on", "thinking_budget_tokens": 4096, "context_tokens": 65536, "output_tokens": 8192, "max_turns": 20},
+  "options": {"max_rounds": 5, "debt": {"max_total": 4, "allow_classes": ["quality"]}} }
+```
+
+**(3) Qwen3.6: resume `qwen36-offline-01` after the visual-gate block (2.18).** M1 had passed its 12 tests; only the visual review of one screenshot was malformed. The resume file
+`$SPARK/batch-qwen36-resume.json` has `visual_retries: 2` and `reuse_wordfreq: "qwen36-offline-01"` (the accepted Wordfreq run is re-verified against its own frozen evidence, not re-run);
+no stage of that batch was accepted, so the new batch (`qwen36-offline-02`) redoes M1 from the start (about 25 minutes) and then continues M2–M6. It runs on the current code (2.18), which differs from the
+code of the Qwen4 experiment: say so when comparing.
+
+```bash
+cd /Users/enricopapalini/LocalAI/kowalski-unified
+SPARK=/Users/enricopapalini/LocalAI/runs/spark-staged-20261129T214829Z
+bin/three_loop_batch.bash doctor $SPARK/batch-qwen36-resume.json
+bin/three_loop_batch.bash resume $SPARK/batch-qwen36-resume.json --from qwen36-offline-01
+bin/three_loop_batch.bash status $SPARK/batch-qwen36-resume.json
+```
+
+If a malformed reply occurs it is now kept: look at `qwen36-offline-02-qwen36-m1/M1-vision-review/*.json` → `malformed_attempts`.
+
+
+Record the outcomes in the trial log (both language versions of this guide).
+
 ---
 
 ## 9. Guide 3 — Continuing the run after an error
@@ -802,6 +915,7 @@ Evidence of an attempt: `<job>/<stage>/episodes/<Mx>/attempt_NN/{prompt.md,trans
 | `Native server is not idle` | a request is still running in oMLX | wait, or deliberately stop the load, then a new batch |
 | `duration_budget_low` | less than 20 minutes of time budget | the milestone closes cleanly; a new round/batch |
 | Stage blocked with 1–2 fixed criteria | the model is out of hypotheses | technical debt (§9.7); rotation is already on |
+| `Visual review failed: Every visual check requires a Boolean …` / `Visual evidence does not match the frozen model and capture` | the visual reviewer's complete reply for one image was not a valid verdict (batch `blocked`) | read `malformed_attempts` in `<job>/<Mx>-vision-review/<image>.json` (2.18 keeps the raw text); if it looks sporadic, resume with `visual_retries` ≥ 1 (§3.6, §8.11) |
 
 ### 9.5 Continuing mode A after `escalated` / `budget_exhausted` / `uncertain`
 
@@ -869,7 +983,7 @@ E
 
 - **When it triggers**: the same set of failing tests at the end of 2 consecutive rounds (inside the batch), ≤ `max_per_stage` new, a non-structural class, visual gate passed.
 - **How to see it**: stage `accepted_with_debt` with `debt = {ids, opened, carried, basis, job_status}` in `result.json`; `step.debt` and `summary.debt` in the job.
-- **Thresholds**: `--debt-max-per-stage`, `--debt-max-total`, `--debt-min-stage`; `--debt off` restores the previous behaviour (failed stage = end of the series).
+- **Thresholds**: `--debt-max-per-stage`, `--debt-max-total`, `--debt-min-stage`, `--debt-allow-class` (2.17); `--debt off` restores the previous behaviour (failed stage = end of the series).
 - **Debt is not a success**: the final outcome is `completed_with_debt` (exit 3). To close it for real it must be repaid (the test passes) or fixed by hand
   and verified with the independent verifier; a manual intervention must be recorded as such, not as an engine result.
 - Debt does not hide regressions: a milestone is accepted only if **all the other** tests pass and the criteria in debt are still failing at the checkpoint.
@@ -930,4 +1044,10 @@ a sub-assignment of a milestone; **checkpoint** = the best verified workspace; *
 | 2026-12-13 | Full suite after 2.16 and the fix of the audit tests | 2865 tests passed, no failures (`project` profile, `local`/`docker` backends, CLI, micro example). |
 | 2026-12-14 | Batch 32 (Spark, Qwen4, 2.15) finished | M5 `accepted_with_debt` (62/64); M6 `bounded_failure` 81/84, only AC-6.14 (`quality`, no debt) new; §2.3. |
 | 2026-12-14 | Live trial of the generic batch on `textkit`, `local` backend, oMLX + Qwen4 | `micro-01` blocked (missing approvals), `micro-02` failed (Claude 2.1.293 < 2.1.332), **`micro-03` completed 12/12**; both causes fixed; §8.10. |
+| 2026-12-14 | 2.17 implemented: `debt.allow_classes` | Red-then-green tests for the policy, plan validation, acceptance, `run_job` and the CLI; four mutations (propose ignores the option, class check removed, acceptance with default limits, never-list removed) are each caught. Commands to try it in §8.11. |
 | 2026-12-14 | Full suite after the live-trial fixes | 2872 passed, 5 skipped (7 new tests: approvals, Claude version, failure class with debt, project job metrics). |
+| 2026-12-14 | Full suite after 2.17 (debt classes, container Claude check) | 2891 passed, 5 skipped. |
+| 2026-12-14 | **Spark, Qwen4: `qwen4-offline-01`** = resume of batch 32 with the 2.17 code and `debt.allow_classes: ["quality"]` | **`completed_with_debt` (exit 3), 1.5 h.** M1–M5 reused (M4, M5 with debt); M6 **`accepted_with_debt` 81/84**: two rounds of 3 attempts each, every attempt 81/84 with **0 edits**, `turn_budget_no_edits`; same failing set (AC-4.7, AC-5.10, AC-6.14) at the end of both, so debt opened for AC-6.14 (`quality`), the M6 visual gate passed (5 calls, negative control ok). The model did not repair anything: the debt closed the series, it did not make the product correct. |
+| 2026-12-14 | **Spark, Qwen3.6: `qwen36-offline-01`** (from scratch, same code and options) | **`blocked` after 35 min.** Wordfreq 15/15 accepted; M1 12/12 accepted by the independent verifier (2 attempts, 7→12); then the **visual gate aborted**: the reviewer's reply for `phone-title` was not a valid verdict ("Every visual check requires a Boolean and a specific bounded observation"), the aggregate stopped at 4 of 5 calls and the runner refused it (`Visual evidence does not match the frozen model and capture`). Fail-closed by design; no product defect shown. The raw reply is not stored. |
+| 2026-12-14 | Stand-alone replay of the failing Qwen3.6 visual review (`/tmp/visual-diag`, outside the batch, nothing in it was written) | **Not reproduced.** ~75 native calls with the same prompt, the frozen `visual-host-model.json` and the saved screenshots: phone-title ×~40 (warm cache), the whole 5-call gate sequence ×3, 15 cold-cache calls (stage number varied to bust the prefix cache): **all valid verdicts**. Outputs are not deterministic even at temperature 0 (199–230 completion tokens). Conclusion: the original malformed reply (203 tokens) was a rare, unreproducible model output; its content is unknown because the raw reply is not stored. Side finding: the aggregate report shows a *secondary* error ("Visual verdict schema or stage is invalid") that masks the real one, which is only in the per-image report. |
+| 2026-12-14 | **2.18 implemented**: malformed visual replies recorded, and optionally retried (`visual_retries`) | Red-then-green tests at three levels (single review, aggregate, runner/CLI); six mutations (retry on any error, finish_reason made retryable, failed attempts not counted in usage, attempt-count check removed, runner ignoring the plan's retries, runner usage without failed attempts) each caught. Suite: 2938 passed, 5 skipped. |

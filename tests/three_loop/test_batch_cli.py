@@ -292,8 +292,23 @@ def test_doctor_checks_the_container_for_the_docker_backend(tmp_path, monkeypatc
         return SimpleNamespace(returncode=0, stdout="ok", stderr="")
 
     monkeypatch.setattr(batch.subprocess, "run", run)
+    monkeypatch.setattr(batch, "container_claude_version", lambda container: "2.1.332 (Claude Code)", raising=False)
     rows = {check: ok for check, ok, _ in batch.doctor(cfg)}
     assert rows["docker container running"] is True and rows["container has python and claude"] is True and rows["relay port 8766 free"] is True
+    assert rows["claude in the container"] is True
+
+
+def test_doctor_fails_on_an_old_claude_inside_the_container(tmp_path, monkeypatch):
+    cfg = batch.load_batch(batch_file(tmp_path, execution={"backend": "docker", "container": "box"}))
+    monkeypatch.setattr(batch, "check_omlx", lambda cfg_: (True, "ok"))
+    monkeypatch.setattr(batch, "port_free", lambda port: True)
+    monkeypatch.setattr(batch, "batch_processes", lambda: ([], []))
+    monkeypatch.setattr(batch.shutil, "which", lambda name, path=None: "/usr/bin/" + name)
+    answers = {"inspect": "true\n", "which": "/usr/local/bin/python\n/usr/local/bin/claude\n"}
+    monkeypatch.setattr(batch.subprocess, "run", lambda argv, **k: SimpleNamespace(
+        returncode=0, stdout="2.1.293 (Claude Code)" if "--version" in argv else answers["inspect" if argv[1] == "inspect" else "which"], stderr=""))
+    rows = {check: (ok, detail) for check, ok, detail in batch.doctor(cfg)}
+    assert rows["claude in the container"][0] is False and "2.1.293" in rows["claude in the container"][1]
 
 
 # ---- discover and docker -------------------------------------------------------------------------------------------------------------------------
@@ -462,3 +477,58 @@ def test_start_and_resume_refuse_while_another_batch_worker_runs_but_init_does_n
     assert batch.main(["start", str(path)]) == 2 and batch.main(["resume", str(path), "--from", "micro-01"]) == 2
     assert "already running" in capsys.readouterr().err
     assert batch.main(["init", str(path)]) == 0
+
+
+def written_plan(tmp_path, name, *flags, **changes):
+    path = batch_file(tmp_path, **changes)
+    assert batch.main(["init", str(path), "--name", name, *flags]) == 0
+    return json.loads((Path(json.loads(path.read_text())["root"]) / "plans" / f"{name}.json").read_text())
+
+
+def test_debt_classes_can_be_allowed_from_the_batch_file_or_flags(tmp_path):
+    assert written_plan(tmp_path / "a", "micro-01", options={"debt": {"allow_classes": ["quality"]}})["debt"] == {"allow_classes": ["quality"]}
+    plan = written_plan(tmp_path / "b", "micro-02", "--debt-allow-class", "quality", "--debt-allow-class", "real-play")
+    assert plan["debt"] == {"allow_classes": ["quality", "real-play"]}
+    mixed = written_plan(tmp_path / "c", "micro-03", "--debt-max-total", "4", "--debt-allow-class", "quality")
+    assert mixed["debt"] == {"max_total": 4, "allow_classes": ["quality"]}
+    runner.validate_plan(mixed)
+
+
+def test_a_debt_class_that_may_never_be_waived_is_refused_by_the_flag_and_the_file(tmp_path):
+    with pytest.raises(SystemExit):
+        batch.main(["init", str(batch_file(tmp_path / "a")), "--debt-allow-class", "visual"])
+    _, plan = plan_for(tmp_path / "b", options={"debt": {"allow_classes": ["visual"]}})
+    with pytest.raises(LocalError, match="never be waived"):
+        runner.validate_plan(plan)
+
+
+def spark_file(tmp_path, **changes):
+    path = batch_file(tmp_path)
+    raw = json.loads(path.read_text())
+    raw.pop("project")
+    raw["model"]["label"] = "qwen36"
+    raw.update(profile="spark", execution={"backend": "docker", "container": "box"}, **changes)
+    path.write_text(json.dumps(raw))
+    return path
+
+
+def init_plan(path, name, *flags):
+    assert batch.main(["init", str(path), "--name", name, *flags]) == 0
+    return json.loads((Path(json.loads(path.read_text())["root"]) / "plans" / f"{name}.json").read_text())
+
+
+def test_visual_retries_come_from_the_batch_file_or_the_flag_and_stay_off_by_default(tmp_path):
+    assert "visual_retries" not in init_plan(spark_file(tmp_path / "a"), "spark-01")
+    flagged = init_plan(spark_file(tmp_path / "b"), "spark-02", "--visual-retries", "2")
+    assert flagged["visual_retries"] == 2
+    filed = init_plan(spark_file(tmp_path / "c", options={"visual_retries": 1}), "spark-03")
+    assert filed["visual_retries"] == 1
+    assert "visual_retries" not in init_plan(spark_file(tmp_path / "e", options={"visual_retries": 1}), "spark-04", "--visual-retries", "0")
+
+
+def test_visual_retries_are_refused_for_the_project_profile_which_has_no_visual_gate(tmp_path):
+    _, plan = plan_for(tmp_path, options={"visual_retries": 1})
+    with pytest.raises(LocalError, match="visual_retries"):
+        runner.validate_plan(plan)
+    with pytest.raises(SystemExit):
+        batch.main(["init", str(batch_file(tmp_path / "x")), "--visual-retries", "9"])

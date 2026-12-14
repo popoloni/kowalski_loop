@@ -353,3 +353,122 @@ def test_qwen4_postflight_setting_drift_rejects_without_retry(qwen4_fixture):
     result = visual.check(config, screenshot, 'M1', client_factory=Client, poster=poster)
     assert result['passed'] is False and len(sent) == 1
     assert result['native_response_received'] is True and result['generation_state_uncertain'] is False
+
+
+# ---- malformed replies: always recorded, retried only when the plan asks for it ------------------------------------------------------
+
+BAD = json.dumps({**verdict(), 'checks': {**verdict()['checks'], 'maze_visible': {'passed': 'partial', 'evidence': 'Some walls are visible here.'}}})
+
+
+def reply(content):
+    native = response()
+    native['choices'][0]['message']['content'] = content
+    return native
+
+
+def scripted(replies):
+    sent = []
+
+    def poster(*args):
+        sent.append(True)
+        return replies[len(sent) - 1], 'req-%d' % len(sent)
+    return poster, sent
+
+
+def test_a_malformed_reply_is_recorded_with_its_raw_text_even_without_retries(fixture):
+    config, screenshot, Client, _, _ = fixture
+    poster, sent = scripted([reply(BAD)])
+    report = visual.check(config, screenshot, 'M1', client_factory=Client, poster=poster)
+    assert report['passed'] is False and len(sent) == 1 and report['native_post_attempts'] == 1
+    (entry,) = report['malformed_attempts']
+    assert entry['attempt'] == 1 and entry['content'] == BAD and entry['content_sha256'] == hashlib.sha256(BAD.encode()).hexdigest()
+    assert entry['error'] == report['error'] and entry['finish_reason'] == 'stop' and entry['request_id'] == 'req-1'
+    assert entry['usage'] == {'prompt_tokens': 1024, 'completion_tokens': 128, 'total_tokens': 1152, 'reasoning_tokens': 0}
+    assert 'malformed_retries_allowed' not in report
+
+
+def test_the_raw_text_kept_for_diagnosis_is_bounded(fixture):
+    config, screenshot, Client, _, _ = fixture
+    poster, _ = scripted([reply('x' * 6000)])
+    report = visual.check(config, screenshot, 'M1', client_factory=Client, poster=poster)
+    entry = report['malformed_attempts'][0]
+    assert len(entry['content']) == visual.MAX_RECORDED_REPLY and entry['content_chars'] == 6000 and entry['content_truncated'] is True
+
+
+def test_a_retry_after_a_malformed_reply_can_succeed_and_every_attempt_is_counted(fixture):
+    config, screenshot, Client, _, calls = fixture
+    poster, sent = scripted([reply(BAD), reply('not json at all'), response()])
+    report = visual.check(config, screenshot, 'M1', client_factory=Client, poster=poster, malformed_retries=2)
+    assert report['passed'] is True and report['status'] == 'automated_visual_pass' and len(sent) == 3
+    assert report['native_post_attempts'] == 3 and report['malformed_retries_allowed'] == 2
+    assert [e['attempt'] for e in report['malformed_attempts']] == [1, 2] and report['verdict']['conclusive'] is True
+    assert report['generation_state_uncertain'] is False and report['postflight_verified'] is True
+    assert report['native_request_id'] == 'req-3'
+
+
+def test_retries_are_bounded_by_the_configured_number(fixture):
+    config, screenshot, Client, _, _ = fixture
+    poster, sent = scripted([reply(BAD)] * 5)
+    report = visual.check(config, screenshot, 'M1', client_factory=Client, poster=poster, malformed_retries=2)
+    assert report['passed'] is False and len(sent) == 3 and report['native_post_attempts'] == 3
+    assert len(report['malformed_attempts']) == 3 and 'verdict' not in report and 'Every visual check' in report['error']
+
+
+@pytest.mark.parametrize('native', [
+    pytest.param(lambda: response(verdict(passed=False)), id='negative-verdict'),
+    pytest.param(lambda: response(verdict(conclusive=False)), id='inconclusive-verdict'),
+    pytest.param(lambda: {**response(), 'model': 'another-model'}, id='wrong-model'),
+    pytest.param(lambda: {**response(), 'usage': {'prompt_tokens': 1, 'completion_tokens': 513, 'total_tokens': 514}}, id='bad-usage'),
+])
+def test_only_a_malformed_verdict_is_retried_never_a_judgement_or_a_protocol_fault(fixture, native):
+    config, screenshot, Client, _, _ = fixture
+    poster, sent = scripted([native()] * 4)
+    report = visual.check(config, screenshot, 'M1', client_factory=Client, poster=poster, malformed_retries=3)
+    assert len(sent) == 1 and report['passed'] is False and 'malformed_attempts' not in report
+
+
+@pytest.mark.parametrize('mutate', [
+    lambda r: r['choices'][0].update(finish_reason='length'),
+    lambda r: r['choices'][0]['message'].update(tool_calls=[{'id': 'x'}]),
+    lambda r: r['choices'][0]['message'].update(reasoning_content='private'),
+])
+def test_an_incomplete_or_unexpected_reply_is_not_a_malformed_verdict(fixture, mutate):
+    config, screenshot, Client, _, _ = fixture
+    native = reply(BAD)
+    mutate(native)
+    poster, sent = scripted([native] * 3)
+    report = visual.check(config, screenshot, 'M1', client_factory=Client, poster=poster, malformed_retries=2)
+    assert len(sent) == 1 and report['passed'] is False and 'malformed_attempts' not in report
+
+
+def test_a_transport_failure_during_a_retry_stops_as_uncertain(fixture):
+    config, screenshot, Client, _, _ = fixture
+    sent = []
+
+    def poster(*args):
+        sent.append(True)
+        if len(sent) == 2:
+            raise LocalError('Visual native POST failed or returned invalid JSON. No request was retried; timeout is not cancellation.', 502)
+        return reply(BAD), None
+    report = visual.check(config, screenshot, 'M1', client_factory=Client, poster=poster, malformed_retries=3)
+    assert len(sent) == 2 and report['generation_state_uncertain'] is True and report['passed'] is False
+    assert len(report['malformed_attempts']) == 1
+
+
+def test_settings_drift_between_attempts_stops_the_retries(fixture):
+    config, screenshot, Client, row, _ = fixture
+    sent = []
+
+    def poster(*args):
+        sent.append(True)
+        row['settings']['dflash_verify_mode'] = 'strict'   # changes what the next discovery reports
+        return reply(BAD), None
+    report = visual.check(config, screenshot, 'M1', client_factory=Client, poster=poster, malformed_retries=3)
+    assert len(sent) == 1 and report['passed'] is False and 'changed' in report['error']
+
+
+@pytest.mark.parametrize('bad', [-1, 4, True, '2', 1.5])
+def test_the_retry_count_must_be_a_small_non_negative_integer(fixture, bad):
+    config, screenshot, Client, _, _ = fixture
+    report = visual.check(config, screenshot, 'M1', client_factory=Client, poster=lambda *a: pytest.fail('no POST'), malformed_retries=bad)
+    assert report['passed'] is False and report['native_post_attempts'] == 0 and 'malformed_retries' in report['error']

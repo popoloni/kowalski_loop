@@ -209,6 +209,8 @@ def build_plan(cfg, name, *, flags=None) -> dict:
     for key in ("max_rounds", "round_seed", "l3_carry", "read_lines", "budget"):
         if key in options:
             plan[key] = options[key]
+    if options.get("visual_retries"):
+        plan["visual_retries"] = options["visual_retries"]   # 0 is "off" and leaves the plan exactly as before
     if options.get("l3_library"):
         plan["l3_library"] = options["l3_library"]
     if options.get("debt"):
@@ -410,6 +412,20 @@ def batch_processes() -> tuple[list[str], list[str]]:
 MIN_CLAUDE = (2, 1, 332)  # the verified client: the configured Read limits (llmstack/m4/claude.py) refuse anything older
 
 
+def claude_verdict(where: str, text: str) -> tuple[bool, str]:
+    found = re.search(r"(\d+)\.(\d+)\.(\d+)", text)
+    if not found or tuple(map(int, found.groups())) < MIN_CLAUDE:
+        return False, (f"{where} is {found.group(0) if found else 'of unknown version'}; the loop needs >= 2.1.332 "
+                       "(local backend: install it in a private folder and put it first in execution.env.PATH, see the guide; "
+                       "docker backend: rebuild or update the image)")
+    return True, f"{where} ({found.group(0)})"
+
+
+def container_claude_version(container: str) -> str:
+    out = subprocess.run(["docker", "exec", container, "claude", "--version"], capture_output=True, text=True, timeout=60)
+    return out.stdout + out.stderr
+
+
 def check_claude(cfg) -> tuple[bool, str]:
     """The `claude` the jobs will find: on the PATH given in execution.env if any, else on this one; it must be recent enough."""
     path = (cfg["execution"].get("env") or {}).get("PATH")
@@ -417,11 +433,7 @@ def check_claude(cfg) -> tuple[bool, str]:
     if not claude:
         return False, "install Claude Code >= 2.1.332 (see INSTALL.md)"
     out = subprocess.run([claude, "--version"], capture_output=True, text=True, timeout=30, env={**os.environ, **({"PATH": path} if path else {})})
-    found = re.search(r"(\d+)\.(\d+)\.(\d+)", out.stdout + out.stderr)
-    if not found or tuple(map(int, found.groups())) < MIN_CLAUDE:
-        return False, (f"{claude} is {found.group(0) if found else 'of unknown version'}; the loop needs >= 2.1.332 "
-                       "(install it in a private folder and put it first in execution.env.PATH, see the guide)")
-    return True, f"{claude} ({found.group(0)})"
+    return claude_verdict(claude, out.stdout + out.stderr)
 
 
 def doctor(cfg) -> list[tuple[str, bool | None, str]]:
@@ -445,7 +457,10 @@ def doctor(cfg) -> list[tuple[str, bool | None, str]]:
         if inspect and inspect.stdout.strip() == "true":
             tools = subprocess.run(["docker", "exec", container, "sh", "-c", "which python claude node; python --version"],
                                    capture_output=True, text=True)
-            rows.append(("container has python and claude", "claude" in tools.stdout and "python" in tools.stdout, tools.stdout.strip().replace("\n", " | ")))
+            has_both = "claude" in tools.stdout and "python" in tools.stdout
+            rows.append(("container has python and claude", has_both, tools.stdout.strip().replace("\n", " | ")))
+            if has_both:
+                rows.append(("claude in the container", *claude_verdict("the container's claude", container_claude_version(container))))
         rows.append(("relay port 8766 free", port_free(8766), "a listener here is an orphan relay of an earlier batch"))
     ok, detail = check_omlx(cfg)
     rows.append(("oMLX", ok, detail))
@@ -559,7 +574,12 @@ def add_option_flags(parser, resume=True):
     parser.add_argument("--debt-max-per-stage", type=int, choices=range(1, 6), metavar="1-5")
     parser.add_argument("--debt-max-total", type=int, choices=range(1, 11), metavar="1-10")
     parser.add_argument("--debt-min-stage", metavar="MILESTONE")
+    parser.add_argument("--debt-allow-class", action="append", choices=("quality", "real-play"), metavar="CLASS",
+                        help="2.17: also let criteria of this class become technical debt (quality or real-play; repeatable)")
     parser.add_argument("--reuse-wordfreq", metavar="BATCH", help="spark profile: reuse an accepted Wordfreq run")
+    parser.add_argument("--visual-retries", type=int, choices=range(0, 4), metavar="0-3",
+                        help="spark profile: extra attempts per screenshot when the visual reviewer's complete reply is not a valid verdict "
+                             "(0 = none; every malformed reply is recorded either way)")
     for flag in ("attempt-digest", "symbol-index", "learn-from-failures", "rotate-work-items", "tool-aware-lessons", "embed-workspace",
                  "workspace-map", "embed-spec"):
         parser.add_argument("--" + flag, choices=("on", "off"))
@@ -573,13 +593,13 @@ def flags_from(args) -> dict:
     on = lambda value: None if value is None else value == "on"
     simple = {"max_rounds": args.max_rounds, "round_seed": args.round_seed, "read_lines": args.read_lines, "max_turns": args.max_turns,
               "resume_from": args.resume_from, "reuse_wordfreq": args.reuse_wordfreq, "l3_library": args.l3_library,
-              "l3_carry": on(args.l3_carry), "prompt_aids": on(args.prompt_aids)}
+              "l3_carry": on(args.l3_carry), "prompt_aids": on(args.prompt_aids), "visual_retries": args.visual_retries}
     flags.update({key: value for key, value in simple.items() if value is not None})
     if args.debt == "off":
         flags["debt"] = False
-    elif args.debt == "on" or args.debt_max_per_stage or args.debt_max_total or args.debt_min_stage:
+    elif args.debt == "on" or args.debt_max_per_stage or args.debt_max_total or args.debt_min_stage or args.debt_allow_class:
         overrides = {key: value for key, value in (("max_per_stage", args.debt_max_per_stage), ("max_total", args.debt_max_total),
-                                                   ("min_stage", args.debt_min_stage)) if value is not None}
+                                                   ("min_stage", args.debt_min_stage), ("allow_classes", args.debt_allow_class)) if value}
         flags["debt"] = overrides or True
     engine = {key: on(getattr(args, key)) for key in ("attempt_digest", "symbol_index", "learn_from_failures", "rotate_work_items",
                                                       "tool_aware_lessons", "embed_workspace", "workspace_map", "embed_spec")}

@@ -138,3 +138,8 @@ describe the harness). Plan `engine_options` accepts `rotate_work_items`, `tool_
 set `root`, the model block (`bin/three_loop_batch.bash discover` prints one) and the container, then `doctor`, `start` or
 `resume --from <batch>`. The options keep their 2.13-2.15 names and defaults (see LOCAL-THREE-LOOP_README.md, section 8.6). The `spark`
 profile needs the Docker backend; the generic `project` profile and the local (venv) backend are described in the same guide.
+
+## 2.17 — debt classes
+
+`debt.allow_classes` in the batch file's `options` (or `--debt-allow-class quality|real-play` on the command line) lets criteria of those classes become technical debt;
+`visual`, `hook-contract` and `dom` never can. Off by default. See LOCAL-THREE-LOOP_README.md, sections 3.3 and 8.11 (also the commands for a Qwen3.6 run from scratch).

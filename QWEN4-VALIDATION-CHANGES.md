@@ -61,6 +61,20 @@ batch.example.json. Changed: run_three_loop_validation.py (profiles, backends, p
 verification for project jobs, plan.budget), three_loop/runner.py (runtime.json records the direct listener identity), run_metrics.py
 (milestone parameter). The operator guide is LOCAL-THREE-LOOP_README.md.
 
+## 2.18 (controller revision 2.18-visual-retries)
+
+check_spark_visual.check records every complete-but-malformed visual reply (`malformed_attempts`: bounded raw text, hash, usage) and, with `malformed_retries` > 0 (plan key `visual_retries`,
+0-3, spark profile, default 0), sends the same request again up to that many extra times; only a malformed verdict is retried (never transport failures, incomplete replies, settings drift, or a valid
+negative verdict). check_spark_capture.review accounts for every attempt (`native_post_attempts`, usage, `max_native_calls` = 5 x (1+N), `malformed_retries_allowed/used`) and reports the real
+error instead of "schema or stage is invalid". The runner passes `--malformed-retries` only when N > 0 and re-derives the accounting at acceptance. CLI: `--visual-retries`, `options.visual_retries`.
+
+## 2.17 (controller revision 2.17-debt-classes)
+
+plan.debt.allow_classes (default []; only `quality` and `real-play` may be named, `visual`, `hook-contract` and `dom` never): criteria of an allowed class may become technical
+debt under every other existing rule. three_loop/debt.py (limits_from validates, propose honours it), batch CLI flag --debt-allow-class, validate_plan message. Acceptance
+re-derives debt with the plan's limits, so a resume must repeat the option to re-verify such a debt. The engine is unchanged (it waives by id): prompts and digests are identical
+with the option off or on. `doctor` also checks the Claude client inside the docker container (>= 2.1.332).
+
 ### 2.16 follow-ups after the first live runs (2026-12-14)
 
 - three_loop_batch.py: the generated config now carries workflow.workspace_approved / allow_verification_code / allow_agent_edits (the loop refused to start without them);
