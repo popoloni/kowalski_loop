@@ -14,7 +14,7 @@ from tests.three_loop.test_engine import Executor, LIMITS, project, run  # noqa:
 from tests.three_loop.test_l3_seed import LESSON, add_seed
 from tests.three_loop.test_validation_runner import make_prepared, offline  # noqa: F401  (autouse fixture)
 
-REV = "2.18-visual-retries"
+REV = "2.19-exploration"
 
 
 def library_with(tmp_path, *, gate="accepted", model="qwen4", project_name="spark-run-2d-M1", stage="M1", batch="earlier"):

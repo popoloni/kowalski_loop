@@ -532,3 +532,15 @@ def test_visual_retries_are_refused_for_the_project_profile_which_has_no_visual_
         runner.validate_plan(plan)
     with pytest.raises(SystemExit):
         batch.main(["init", str(batch_file(tmp_path / "x")), "--visual-retries", "9"])
+
+
+def test_explore_after_comes_from_the_flag_or_the_batch_file_and_is_off_by_default(tmp_path):
+    assert "explore_after" not in written_plan(tmp_path / "a", "micro-01")["engine_options"]
+    flagged = written_plan(tmp_path / "b", "micro-02", "--explore-after", "2")
+    assert flagged["engine_options"]["explore_after"] == 2
+    filed = written_plan(tmp_path / "c", "micro-03", options={"engine_options": {"explore_after": 3}})
+    assert filed["engine_options"]["explore_after"] == 3
+    runner.validate_plan(flagged)
+    for bad in ("1", "10"):
+        with pytest.raises(SystemExit):
+            batch.main(["init", str(batch_file(tmp_path / ("x" + bad))), "--explore-after", bad])

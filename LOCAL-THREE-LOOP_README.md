@@ -1,6 +1,6 @@
 # Local three-loop with Kowalski — work summary and operating guide
 
-Written on 2026-12-13, updated on 2026-12-14 (visual retries). Reference controller revision: `2.18-visual-retries`.
+Written on 2026-12-13, updated on 2026-12-15 (exploratory step). Reference controller revision: `2.19-exploration`.
 Italian version: [LOCAL-THREE-LOOP_LEGGIMI.md](LOCAL-THREE-LOOP_LEGGIMI.md) (same content; where they differ, the Italian version is authoritative).
 Source of the experimental content: working sessions on the Mac (64 GiB, oMLX + Qwen4-35B-A3B-4bit, Headroom, restricted Claude CLI).
 It does not replace the [main README](README.md) (installation, profiles, oMLX, Headroom) or
@@ -127,6 +127,7 @@ Note the two different meanings of "backend" in this guide: the *model backend* 
 | `2.16-generic-batch` | The batch runner becomes generic: `project` profile (any `threeloop.json`), execution backend `docker` or `local` (venv, no container or relay), CLI `bin/three_loop_batch.bash` in the repository (init/start/resume/status/doctor/discover/docker), `micro-textkit` example, Dockerfile template (§3.5). |
 | `2.17-debt-classes` | Opt-in `debt.allow_classes` (§3.3): a plan may let criteria of class `quality` and/or `real-play` become technical debt. Off by default (prompts, digests and behaviour identical). Also the fixes found in the first live runs of 2.16 (approvals in the generated config, Claude version check in `doctor`, metrics) and the reasoning-field classification in `protocol.py`. |
 | `2.18-visual-retries` | Malformed visual replies are always recorded (raw text bounded + hash) and the aggregate shows the real error; plan key `visual_retries` (0–3, spark, default 0) retries the same request when a *complete* reply is not a valid verdict. See §3.6. |
+| `2.19-exploration` | Opt-in `progress.explore_after` (plan `engine_options.explore_after`, CLI `--explore-after`): after N stalled attempts one candidate that gains at least as much as it loses, within the current milestone, becomes the new base. See §3.7. |
 
 ### 2.2 History of the Qwen4 batches (folder `work/qwen4-offline-NN`)
 
@@ -282,6 +283,23 @@ and the batch ended `blocked` — and the raw reply was not kept. 2.18 changes t
   that does not match the plan (retries recorded in a batch that did not allow them, miscounted usage, a missing record). With retries off the reports keep their previous shape,
   plus `malformed_attempts` only when a malformed reply actually occurred.
 
+### 3.7 Version 2.19 — exploratory checkpoint step (opt-in)
+
+Found in `qwen36-offline-02` (M3): the seed passed AC-3.7 and AC-3.17 only because the drones were never moved. Every real fix made them move, exposed real bugs, lost those two
+*protected* passes and was rolled back, so 16 attempts in a row were rejected (§2.3 of the trial log). The engine's rule — a new failure cannot be traded for a larger total — is what protects
+earlier work, but it also locks a milestone whose checkpoint contains vacuous passes.
+
+- **Option** `progress.explore_after` (integer ≥ 2, absent = off; plan `engine_options.explore_after`, CLI `--explore-after N`). After `N` attempts in a row without improvement (counting the
+  candidate itself), **one** candidate may become the new base even though it loses passes of the checkpoint, if **all** of these hold: the executor ended cleanly; it gains at least as many
+  criteria as it loses (so the score never goes down); everything it loses belongs to the **current** milestone (nothing of an earlier milestone); it is not the milestone's second exploration
+  (at most one per milestone job); and it does not already pass everything (that is plain acceptance).
+- **What changes**: the checkpoint (`best_*`) moves to the candidate; the stall counters restart; the step records `explorations` (`attempt`, `gained`, `lost`, `passed`, `from_passed`), the attempt's
+  history entry gets `explored: true` and the engine emits a `checkpoint_explored` event. The next prompt is built as always from the new checkpoint, so the criteria that were hidden now appear as
+  ordinary failures with their real messages; no text is added.
+- **What does not change**: acceptance still needs every test, an earlier milestone can never be traded, the rule never lowers `best_passed`, and with the option absent nothing differs (digests, prompts, state).
+- **Limits**: it removes a trap, it does not make the model able to fix what it then sees. At most one exploration per milestone job also bounds the risk of flip-flopping between bases.
+  Recorded `qwen36-offline-02` round 3 would have qualified at attempt 2 (gains AC-3.12 and AC-3.13, loses AC-3.7 and AC-3.17).
+
 ## 4. Tests
 
 Running them (always use `python -m pytest`, otherwise `from tests…` does not resolve):
@@ -292,7 +310,7 @@ env/bin/python -m pytest tests/three_loop -q -p no:cacheprovider     # engine, r
 env/bin/python -m pytest tests -q -p no:cacheprovider                 # everything (2891 passed, 5 skipped by design, ~2.5 min)
 ```
 
-State: **all tests pass** (2938, 5 skipped: tokenizer-only/Bonsai subprocess checks and an explicit opt-in installed-CLI test). Two audit tests (`tests/audit/test_backend_dashboard.py::test_all_native_reasoning_fields_refused_in_non_thinking_mode[reasoning|thinking]`)
+State: **all tests pass** (2957, 5 skipped: tokenizer-only/Bonsai subprocess checks and an explicit opt-in installed-CLI test). Two audit tests (`tests/audit/test_backend_dashboard.py::test_all_native_reasoning_fields_refused_in_non_thinking_mode[reasoning|thinking]`)
 were already failing on the base code: they expected the "Unexpected reasoning" error and received "Unsupported native reasoning representation". Root cause:
 `protocol.openai_to_anthropic` judged the *representation* (`reasoning`/`thinking` are not supported) **before** looking at the mode, so in
 non-thinking mode a reasoning field other than `reasoning_content` was classified as an "unsupported representation" instead of as unexpected
@@ -661,6 +679,7 @@ wrappers `retry_qwen4_m1.sh` / `replay_qwen4_only.py`:
 | `--l3-carry on/off`, `--l3-library` | on | `L3_CARRY`, `L3_LIBRARY` | Cross-run L3 library. |
 | `--read-lines` | 40 | `READ_LINES` | Per-Read line limit stated in the rules. |
 | `--max-turns` | 20 | `MAX_TURNS` | Turns per conversation (1–60). |
+| `--explore-after N` | off | `plan.engine_options.explore_after` | After N stalled attempts, one candidate that gains at least as much as it loses (current milestone only) becomes the new base (§3.7). |
 | `--visual-retries N` | 0 | `plan.visual_retries` | Spark only: extra attempts when the visual reviewer's complete reply is not a valid verdict (§3.6). |
 | `--debt on/off`, `--debt-max-per-stage`, `--debt-max-total`, `--debt-min-stage`, `--debt-allow-class` | on, 2, 3, third milestone, none | `DEBT*` | Technical debt (§3.3). `--debt-allow-class quality` (or `real-play`; repeatable, or `options.debt.allow_classes` in the batch file) is the 2.17 opt-in. |
 | `--attempt-digest`, `--symbol-index`, `--learn-from-failures`, `--rotate-work-items`, `--tool-aware-lessons` | on | same names | Engine options 2.13–2.15 (`--embed-workspace` off). |
@@ -842,6 +861,20 @@ bin/three_loop_batch.bash status $SPARK/batch-qwen36-resume.json
 ```
 
 If a malformed reply occurs it is now kept: look at `qwen36-offline-02-qwen36-m1/M1-vision-review/*.json` → `malformed_attempts`.
+
+
+**(4) Qwen3.6: continue `qwen36-offline-02` from M3 with the exploratory step (2.19).** One script does the guards, `doctor`, the resume and `status`:
+`$SPARK/run-qwen36-explore.sh` (first `--check`, which starts nothing). It uses `$SPARK/batch-qwen36-explore.json`: same model, sampling (temperature 1.0), context, turns, debt and
+`visual_retries: 2` as `qwen36-offline-02`, plus `engine_options.explore_after: 2`; Wordfreq is re-verified from `qwen36-offline-01`. M1 and M2 are re-verified and reused; M3 restarts from the best checkpoint
+(34/41, the state in which the drones are not yet moved). Only the exploratory step differs from the stopped run, so a change in behaviour is attributable to it. The new batch is `qwen36-offline-03`.
+oMLX and the Docker container must be running (`doctor` says so).
+
+```bash
+bash $SPARK/run-qwen36-explore.sh --check
+bash $SPARK/run-qwen36-explore.sh
+```
+
+After it ends, look in `qwen36-offline-03-qwen36-m3*/M3/state.json` → `steps.M3.explorations` to see whether, when and at what trade the base moved.
 
 
 Record the outcomes in the trial log (both language versions of this guide).
@@ -1051,3 +1084,5 @@ a sub-assignment of a milestone; **checkpoint** = the best verified workspace; *
 | 2026-12-14 | **Spark, Qwen3.6: `qwen36-offline-01`** (from scratch, same code and options) | **`blocked` after 35 min.** Wordfreq 15/15 accepted; M1 12/12 accepted by the independent verifier (2 attempts, 7→12); then the **visual gate aborted**: the reviewer's reply for `phone-title` was not a valid verdict ("Every visual check requires a Boolean and a specific bounded observation"), the aggregate stopped at 4 of 5 calls and the runner refused it (`Visual evidence does not match the frozen model and capture`). Fail-closed by design; no product defect shown. The raw reply is not stored. |
 | 2026-12-14 | Stand-alone replay of the failing Qwen3.6 visual review (`/tmp/visual-diag`, outside the batch, nothing in it was written) | **Not reproduced.** ~75 native calls with the same prompt, the frozen `visual-host-model.json` and the saved screenshots: phone-title ×~40 (warm cache), the whole 5-call gate sequence ×3, 15 cold-cache calls (stage number varied to bust the prefix cache): **all valid verdicts**. Outputs are not deterministic even at temperature 0 (199–230 completion tokens). Conclusion: the original malformed reply (203 tokens) was a rare, unreproducible model output; its content is unknown because the raw reply is not stored. Side finding: the aggregate report shows a *secondary* error ("Visual verdict schema or stage is invalid") that masks the real one, which is only in the per-image report. |
 | 2026-12-14 | **2.18 implemented**: malformed visual replies recorded, and optionally retried (`visual_retries`) | Red-then-green tests at three levels (single review, aggregate, runner/CLI); six mutations (retry on any error, finish_reason made retryable, failed attempts not counted in usage, attempt-count check removed, runner ignoring the plan's retries, runner usage without failed attempts) each caught. Suite: 2938 passed, 5 skipped. |
+| 2026-12-15 | **Spark, Qwen3.6: `qwen36-offline-02`** (resume of 01, 2.18, `visual_retries` 2; stopped by the operator in M3 round 4 after 5.4 h) | M1 accepted (4 attempts, 10→12), M2 accepted (6 attempts, 6→24); the first run in which the visual gate passed for Qwen3.6 here. **M3 not closed**: rounds 1–3 ended 29 → 34 → 34 of 41 (`attempt_budget_exhausted`, `attempt_budget_exhausted`, `stagnation`), round 4 interrupted (`uncertain`, connection reset when oMLX was stopped). Analysis: the seed passes AC-3.7 and AC-3.17 only because drones are never moved (`stepTick` does not call `releaseDrones`/`moveDrones`); every real fix exposes drone-movement bugs, loses those two *protected* passes and is rolled back (best checkpoint never improved after r2: 24 of 24 attempts in r2–r3 rejected). Qwen4 wired everything in one coherent edit (31→36 with no regression). Also 4 of 24 M2/M3-r1 attempts ended `load_error` (a syntax error left by an edit), and this run used temperature 1.0 (Qwen3.6's earlier runs used 0.6). |
+| 2026-12-15 | **2.19 implemented**: exploratory checkpoint step (`explore_after`, set to 2 for the Qwen3.6 continuation) | Red-then-green engine tests (16: off = unchanged, threshold, equal trade, bad trade, earlier milestone, one per milestone, executor failure, counter reset, validation); seven mutations of the rule each caught; plan/CLI plumbing tested. Suite: 2957 passed, 5 skipped. Script and batch file for the continuation prepared (§8.11 step 4). |

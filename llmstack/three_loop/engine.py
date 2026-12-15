@@ -467,7 +467,18 @@ class _Run:
             # Failed executor outcomes never establish acceptance, even if their
             # partially edited product happens to pass tests.
             accepted = result["ok"] and not blocking
-            checkpoint_updated = result["ok"] and not lost_ids and (improved or retained_equal)
+            # 2.19 (opt-in progress.explore_after): once enough attempts in a row have not improved, one candidate that gains
+            # at least as many criteria as it loses (so the score cannot go down) may become the new base, even though it loses passes
+            # of the checkpoint (typically ones that held only because a feature was not wired in yet). The score never
+            # goes down, nothing of an earlier milestone may be lost, and acceptance still needs every test to pass.
+            explored = False
+            explore_after = self.cfg["progress"].get("explore_after")
+            if (explore_after and result["ok"] and not accepted and lost_ids and not improved
+                    and not step.get("explorations") and step["plateau"] + 1 >= explore_after
+                    and len(best_failed - failed_ids) >= len(lost_ids)
+                    and all(row["milestone"] == ms.id for row in failing if row["id"] in lost_ids)):
+                explored = True
+            checkpoint_updated = result["ok"] and ((not lost_ids and (improved or retained_equal)) or explored)
             rejected_candidate = None
             checkpoint_sha = tree_hash(Path(step["best_snapshot"]), ignore=self.cfg.ignore)
             if result["ok"] and not accepted and not checkpoint_updated and candidate_sha != checkpoint_sha:
@@ -488,6 +499,12 @@ class _Run:
                     "files": _diffstat(Path(step["best_snapshot"]), self.ws, self.cfg.ignore),
                     "kept": bool(checkpoint_updated), "gained": sorted(best_failed - failed_ids),
                     "lost": sorted(lost_ids)})
+            if explored:
+                step.setdefault("explorations", []).append({
+                    "attempt": step["attempts"], "gained": sorted(best_failed - failed_ids), "lost": sorted(lost_ids),
+                    "passed": passed, "from_passed": step["best_passed"]})
+                self.event("checkpoint_explored", milestone=ms.id, attempt=step["attempts"], passed=passed,
+                           gained=len(best_failed - failed_ids), lost=len(lost_ids))
             if checkpoint_updated:
                 snapshot(self.ws, att / "snapshot", self.cfg.ignore)
                 step.update(best_passed=passed, best_snapshot=str(att / "snapshot"), best_failing=failing,
@@ -501,7 +518,7 @@ class _Run:
                 step["noop_count"] = step.get("noop_count", 0) + 1
             else:
                 step["noop_count"] = 0
-                step["plateau"] = 0 if improved and result["ok"] else step["plateau"] + 1
+                step["plateau"] = 0 if (improved or explored) and result["ok"] else step["plateau"] + 1
                 step["repeat_count"] = step["repeat_count"] + 1 if fingerprint == step["previous_fingerprint"] else 1
                 step["previous_fingerprint"] = fingerprint
             # With rotation every still-failing work item must get its turn before the stage is declared stalled.
@@ -512,7 +529,7 @@ class _Run:
                                  if item["milestone"] == ms.id and blocking_ids.intersection(item["criteria"]))
             if self._rotating() and attempt_item:
                 skips = step.setdefault("item_skips", {})
-                skips[attempt_item] = 0 if improved and result["ok"] else skips.get(attempt_item, 0) + 1
+                skips[attempt_item] = 0 if (improved or explored) and result["ok"] else skips.get(attempt_item, 0) + 1
             step["history"].append({"attempt": step["attempts"], "strategy": step["strategy"],
                                      "passed": passed, "total": len(rows), "improved": improved,
                                      "retained_equal": retained_equal, "checkpoint_updated": checkpoint_updated,
@@ -525,6 +542,8 @@ class _Run:
                                      "evidence_sha": digest(report),
                                      "stop": result["stop"], "turns": result.get("turns"),
                                      "workspace_changed": workspace_changed, "writes": _count_writes(att)})
+            if explored:
+                step["history"][-1]["explored"] = True
             if self._rotating():
                 step["history"][-1]["work_item"] = attempt_item
             if rejected_candidate is not None:

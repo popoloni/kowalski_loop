@@ -10,7 +10,7 @@ from .native_metrics import mapping, nonnegative_int, finite_number
 from .m4.common import append_json, now, write_json
 
 
-CONTROLLER_REVISION = '2.18-visual-retries'
+CONTROLLER_REVISION = '2.19-exploration'
 
 
 def runtime_configuration(cfg):

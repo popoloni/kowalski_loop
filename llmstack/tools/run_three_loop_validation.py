@@ -45,7 +45,7 @@ ENGINE_OPTIONS = {"attempt_digest": ("agent", bool), "symbol_index": ("agent", b
                   "learn_from_failures": ("memory", bool), "recheck_seed": ("memory", bool), "noop_limit": ("progress", int),
                   "rotate_work_items": ("agent", bool), "tool_aware_lessons": ("memory", bool),
                   "embed_workspace": ("agent", bool), "embed_workspace_max_chars": ("agent", int),
-                  "workspace_map": ("agent", bool), "embed_spec": ("agent", bool)}
+                  "workspace_map": ("agent", bool), "embed_spec": ("agent", bool), "explore_after": ("progress", int)}
 # round_seed: where a retry round starts. The original names (fresh, best) stay valid for archived plans.
 ROUND_SEED_MODES = {"fresh": "predecessor", "predecessor": "predecessor",
                     "best": "best_checkpoint", "best_checkpoint": "best_checkpoint"}
@@ -146,6 +146,8 @@ def validate_plan(plan):
             key not in ENGINE_OPTIONS or type(value) is not ENGINE_OPTIONS[key][1] or (ENGINE_OPTIONS[key][1] is int and value <= 0)
             for key, value in options.items())):
         raise LocalError("engine_options may only set " + ", ".join(ENGINE_OPTIONS) + " with Boolean or positive integer values.")
+    if options is not None and options.get("explore_after", 2) < 2:
+        raise LocalError("engine_options.explore_after must be at least 2 (attempts in a row without improvement).")
     budget = plan.get("budget")
     if budget is not None:
         limits = {"max_native_calls": 10_000, "max_total_tokens": 100_000_000, "max_run_seconds": 86_400}

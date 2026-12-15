@@ -85,7 +85,8 @@ OPTIONAL_KEYS = frozenset({("agent.", "embed_spec"), ("agent.", "workspace_map")
                            ("memory.", "seed_gate"), ("memory.", "seed_version"), ("memory.", "recheck_seed"),
                            ("memory.", "learn_from_failures"), ("progress.", "debt_ids"),
                            ("agent.", "rotate_work_items"), ("memory.", "tool_aware_lessons"),
-                           ("agent.", "embed_workspace"), ("agent.", "embed_workspace_max_chars")})
+                           ("agent.", "embed_workspace"), ("agent.", "embed_workspace_max_chars"),
+                           ("progress.", "explore_after")})
 # Hard ceiling on criteria one stage config may list as technical debt (2.14). The operator's thresholds (plan.debt) are
 # enforced by the runner and may be lower; this only bounds what the engine will ever waive.
 DEBT_MAX_IDS = 10
@@ -212,6 +213,8 @@ def load(path: Path, overrides: dict | None = None) -> Config:
     for key in ("repeat_limit", "noop_limit"):
         if key in progress and (type(progress[key]) is not int or progress[key] <= 0):
             raise ValueError(f"progress.{key} must be a positive integer")
+    if "explore_after" in progress and (type(progress["explore_after"]) is not int or progress["explore_after"] < 2):
+        raise ValueError("progress.explore_after must be an integer of at least 2")
     if type(progress.get("strategy_switches")) is not int or progress["strategy_switches"] < 0:
         raise ValueError("progress.strategy_switches must be a nonnegative integer")
     if "debt_ids" in progress:

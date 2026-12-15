@@ -80,14 +80,15 @@ def test_result_json_records_both_budget_knobs(tmp_path, monkeypatch):
     worker.run()
     saved = json.loads((worker.batch / "result.json").read_text())
     assert saved["settings"] == {"max_turns": 12, "read_lines": 80, "context_tokens": 49152}
-    assert saved["controller_revision"] == "2.18-visual-retries"
+    assert saved["controller_revision"] == "2.19-exploration"
 
 
 # ---- engine options carried by the plan -------------------------------------------------------------------------
 
 def test_engine_options_are_written_into_the_frozen_project_config(tmp_path, monkeypatch):
     options = {"attempt_digest": True, "symbol_index": True, "learn_from_failures": True, "noop_limit": 3, "recheck_seed": False,
-               "rotate_work_items": True, "tool_aware_lessons": True, "embed_workspace": True, "embed_workspace_max_chars": 60000}
+               "rotate_work_items": True, "tool_aware_lessons": True, "embed_workspace": True, "embed_workspace_max_chars": 60000,
+               "explore_after": 2}
     worker, _, _ = make_prepared(tmp_path, monkeypatch, engine_options=options)
     model = next(m for m in worker.plan["models"] if m["label"] == "qwen4")
     project = runner.load(worker.setup(model, "M1")[3] / "threeloop.json")
@@ -96,6 +97,7 @@ def test_engine_options_are_written_into_the_frozen_project_config(tmp_path, mon
     assert project["progress"]["noop_limit"] == 3
     assert project["agent"]["rotate_work_items"] is True and project["memory"]["tool_aware_lessons"] is True
     assert project["agent"]["embed_workspace"] is True and project["agent"]["embed_workspace_max_chars"] == 60000
+    assert project["progress"]["explore_after"] == 2
 
 
 def test_without_engine_options_the_project_config_has_no_new_keys(tmp_path, monkeypatch):
@@ -105,11 +107,11 @@ def test_without_engine_options_the_project_config_has_no_new_keys(tmp_path, mon
     for key in ("attempt_digest", "symbol_index", "rotate_work_items", "embed_workspace", "embed_workspace_max_chars"):
         assert key not in project["agent"]
     assert not {"learn_from_failures", "recheck_seed", "seed_store", "tool_aware_lessons"} & set(project["memory"])
-    assert "noop_limit" not in project["progress"]
+    assert "noop_limit" not in project["progress"] and "explore_after" not in project["progress"]
 
 
 @pytest.mark.parametrize("options", [{"unknown": True}, {"noop_limit": 0}, {"attempt_digest": "yes"}, ["attempt_digest"],
-                                     {"rotate_work_items": 1}, {"tool_aware_lessons": "on"}])
+                                     {"rotate_work_items": 1}, {"tool_aware_lessons": "on"}, {"explore_after": 1}, {"explore_after": 0}])
 def test_invalid_engine_options_are_refused(tmp_path, monkeypatch, options):
     with pytest.raises(LocalError, match="engine_options"):
         make_prepared(tmp_path, monkeypatch, engine_options=options)

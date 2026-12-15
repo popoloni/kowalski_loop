@@ -61,6 +61,12 @@ batch.example.json. Changed: run_three_loop_validation.py (profiles, backends, p
 verification for project jobs, plan.budget), three_loop/runner.py (runtime.json records the direct listener identity), run_metrics.py
 (milestone parameter). The operator guide is LOCAL-THREE-LOOP_README.md.
 
+## 2.19 (controller revision 2.19-exploration)
+
+progress.explore_after (optional integer >= 2; plan engine_options.explore_after; CLI --explore-after): after N attempts in a row without improvement, one candidate per milestone job that
+gains at least as many criteria as it loses, whose losses all belong to the current milestone and whose executor ended cleanly, becomes the new checkpoint (state: `explorations`, history
+`explored`, event `checkpoint_explored`). Absent = no change in behaviour, prompts, digests or state. Motivated by qwen36-offline-02 (M3): vacuous passes protected the unwired state.
+
 ## 2.18 (controller revision 2.18-visual-retries)
 
 check_spark_visual.check records every complete-but-malformed visual reply (`malformed_attempts`: bounded raw text, hash, usage) and, with `malformed_retries` > 0 (plan key `visual_retries`,

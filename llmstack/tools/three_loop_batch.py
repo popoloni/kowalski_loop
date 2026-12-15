@@ -584,6 +584,9 @@ def add_option_flags(parser, resume=True):
                  "workspace-map", "embed-spec"):
         parser.add_argument("--" + flag, choices=("on", "off"))
     parser.add_argument("--noop-limit", type=int, choices=range(1, 10), metavar="1-9")
+    parser.add_argument("--explore-after", type=int, choices=range(2, 10), metavar="2-9",
+                        help="after this many attempts in a row without improvement, one candidate that gains at least as many criteria "
+                             "as it loses (within the current milestone) becomes the new base; default off")
     parser.add_argument("--embed-workspace-max-chars", type=int, choices=range(20000, 150001), metavar="20000-150000")
     parser.add_argument("--prompt-aids", choices=("on", "off"), help="spark profile only")
 
@@ -603,7 +606,7 @@ def flags_from(args) -> dict:
         flags["debt"] = overrides or True
     engine = {key: on(getattr(args, key)) for key in ("attempt_digest", "symbol_index", "learn_from_failures", "rotate_work_items",
                                                       "tool_aware_lessons", "embed_workspace", "workspace_map", "embed_spec")}
-    engine.update(noop_limit=args.noop_limit, embed_workspace_max_chars=args.embed_workspace_max_chars)
+    engine.update(noop_limit=args.noop_limit, embed_workspace_max_chars=args.embed_workspace_max_chars, explore_after=args.explore_after)
     engine = {key: value for key, value in engine.items() if value is not None}
     if engine:
         flags["engine_options"] = engine
